@@ -15,7 +15,7 @@
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&display=swap" rel="stylesheet">
 <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
 <link rel="manifest" href="manifest.json">
-<link rel="stylesheet" href="styles/tiin-v2.css?v=11">
+<link rel="stylesheet" href="styles/tiin-v2.css?v=12">
 <link href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;600;700;800&display=swap" rel="stylesheet">
 <style>
 *,*::before,*::after{box-sizing:border-box;margin:0;padding:0}
@@ -2193,7 +2193,7 @@ function deletePaymentItem(id) {
 }
 
 if ('serviceWorker' in navigator) {
-  window.addEventListener('load', () => navigator.serviceWorker.register('./service-worker.js?v=130', { updateViaCache: 'none' }).catch(() => {}));
+  window.addEventListener('load', () => navigator.serviceWorker.register('./service-worker.js?v=131', { updateViaCache: 'none' }).catch(() => {}));
 }
 
 init();
@@ -2205,7 +2205,7 @@ init();
 <script src="src/tiin-sync.js?v=16"></script>
 <script id="tiinLimitsScript" src="src/tiin-limits.js?v=4"></script>
 <script src="src/tiin-command-deck.js?v=33"></script>
-<script src="src/tiin-deals.js?v=16"></script>
+<script src="src/tiin-deals.js?v=17"></script>
 <script src="src/tiin-settings.js?v=25"></script>
 <script src="src/tiin-reports.js?v=9"></script>
 <script src="src/tiin-categories.js?v=8"></script>
