@@ -34,15 +34,35 @@ test('reports provide card drill-down and selected-period PDF export', () => {
   const app = read('index.html');
   const sw = read('service-worker.js');
 
-  assert.match(report, /openTIINStatement\('month-income'\)/);
-  assert.match(report, /openTIINStatement\('month-expense'\)/);
-  assert.match(report, /openTIINStatement\('lifetime-balance'\)/);
+  assert.match(report, /\[income, 'month-income'\]/);
+  assert.match(report, /\[expense, 'month-expense'\]/);
+  assert.match(report, /\[hero, 'lifetime-balance'\]/);
   assert.match(report, /value=\"1\"/);
   assert.match(report, /value=\"2\"/);
   assert.match(report, /value=\"3\"/);
   assert.match(report, /value=\"all\"/);
   assert.match(report, /value=\"custom\"/);
   assert.match(report, /Where \/ purpose/);
-  assert.match(app, /src\/tiin-reports\.js\?v=1/);
+  assert.match(app, /src\/tiin-reports\.js\?v=9/);
   assert.match(sw, /src\/tiin-reports\.js/);
+});
+
+test('editing an expense waits for persistence and refreshes the factual balance', () => {
+  const currency = read('src/tiin-multicurrency.js');
+  const limits = read('src/tiin-limits.js');
+  const categories = read('src/tiin-categories.js');
+  const dashboard = read('src/tiin-v2.js');
+
+  assert.match(currency, /oldTxns\.filter\(item => String\(item\.id\) !== String\(id\)\)/,
+    'the old transaction must be removed before the edited value is inserted');
+  assert.match(currency, /amount: Math\.round\(originalAmount \* rate\)/,
+    'the edited base-currency amount must be persisted');
+  assert.match(limits, /window\.saveEditedTx = async function \(id\)/,
+    'the limit layer must preserve the asynchronous edit chain');
+  assert.match(limits, /await nativeSaveEditedTx\(id\)/,
+    'limit checks must wait for the edited amount');
+  assert.match(categories, /await originalSaveEdited\(id\);\s*window\.render\?\.\(\)/,
+    'the final edit layer must redraw totals after persistence');
+  assert.match(dashboard, /tx\.type === 'income' \? amount : -amount/,
+    'expenses must reduce the factual carried balance');
 });

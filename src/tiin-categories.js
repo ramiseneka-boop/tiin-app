@@ -233,6 +233,17 @@
     }
     originalSave(type);
   };
+
+  // This is the final transaction-edit layer loaded by the application. Wait
+  // for currency conversion, persistence and limit checks to finish, then
+  // redraw every total from storage. On iOS the sheet can close before an
+  // asynchronous edit settles, which previously left the visible balance on
+  // the old amount until the next manual refresh.
+  const originalSaveEdited = window.saveEditedTx;
+  window.saveEditedTx = async function (id) {
+    await originalSaveEdited(id);
+    window.render?.();
+  };
   const originalTemplateOpen = window.openTemplateModal;
   window.openTemplateModal = function () {
     apply(catalog()); originalTemplateOpen(); picker('tplCatChips', null, true);

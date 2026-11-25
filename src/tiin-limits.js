@@ -151,5 +151,16 @@
     for (let index = 0; index < localStorage.length; index += 1) { const key = localStorage.key(index); if (!key || !key.startsWith('txns_')) continue; const added = JSON.parse(localStorage.getItem(key) || '[]').find(tx => !before.has(String(tx.id)) && tx.type === 'expense'); if (added) { alertFor(added); return; } }
   };
   const nativeSaveEditedTx = window.saveEditedTx;
-  window.saveEditedTx = function (id) { nativeSaveEditedTx(id); for (let index = 0; index < localStorage.length; index += 1) { const key = localStorage.key(index); if (!key || !key.startsWith('txns_')) continue; const tx = JSON.parse(localStorage.getItem(key) || '[]').find(item => String(item.id) === String(id)); if (tx?.type === 'expense') { alertFor(tx); return; } } };
+  window.saveEditedTx = async function (id) {
+    // Currency-aware edits are asynchronous. Wait until the new amount is
+    // stored and the dashboard is recalculated before reading the transaction
+    // for limit warnings; otherwise the old expense can remain visible.
+    await nativeSaveEditedTx(id);
+    for (let index = 0; index < localStorage.length; index += 1) {
+      const key = localStorage.key(index);
+      if (!key || !key.startsWith('txns_')) continue;
+      const tx = JSON.parse(localStorage.getItem(key) || '[]').find(item => String(item.id) === String(id));
+      if (tx?.type === 'expense') { alertFor(tx); return; }
+    }
+  };
 })();
