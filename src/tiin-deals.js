@@ -12,9 +12,9 @@
   Object.assign(ru,{dealName:'Название сделки',example:'Например, займ близкому человеку',optional:'Необязательно',dealType:'Тип записи',businessDeal:'Коммерческая сделка',personalLoan:'Возврат личного займа',loanPayment:'Возврат займа',loanAdded:'В баланс поступило: ',loanTotal:'Вся сумма займа',receivedNow:'Получено сейчас',receivedNowHint:'Если уже вернули часть, впишите её здесь: запись попадёт в баланс, остальное останется долгом.',loanPartialHint:'Можно ввести только полученную часть. Например, 50 000 ₸ из 75 000 ₸; остаток станет 25 000 ₸.',partialHint:'Можно отметить частичную оплату.',loanAmountHint:'Укажите исходную сумму займа. Полученные деньги внесите ниже; дальнейшие возвраты — через «Возврат займа». Остаток посчитается автоматически.',dealAmountHint:'Исходная сумма договора. Частичные оплаты вносите отдельно.',belowPaid:'Общая сумма не может быть меньше уже полученной. При ошибке сначала отмените оплату.'});
   Object.assign(kz,{dealType:'Жазба түрі',businessDeal:'Коммерциялық мәміле',personalLoan:'Жеке қарызды қайтару',loanPayment:'Қарызды қайтару',loanAdded:'Балансқа түсті: ',loanTotal:'Қарыздың жалпы сомасы',receivedNow:'Қазір алынғаны',receivedNowHint:'Қайтарылған бөлігін енгізіңіз: балансқа түседі, қалғаны қарыз болып қалады.',loanPartialHint:'Қайтарылған бөлігін ғана енгізіңіз, қалдық автоматты түрде есептеледі.',partialHint:'Ішінара төлемді енгізуге болады.',loanAmountHint:'Қарыздың бастапқы сомасын көрсетіңіз. Алынған ақшаны төменде енгізіңіз; кейінгі қайтарымдарды бөлек тіркеңіз.',dealAmountHint:'Шарттың бастапқы сомасы. Ішінара төлемдерді бөлек енгізіңіз.',belowPaid:'Жалпы сома алынған сомадан аз бола алмайды. Алдымен төлемді болдырмаңыз.'});
   Object.assign(en,{dealType:'Record type',businessDeal:'Business deal',personalLoan:'Personal loan repayment',loanPayment:'Loan repayment',loanAdded:'Added to balance: ',loanTotal:'Original loan total',receivedNow:'Received now',receivedNowHint:'Enter a repayment already received: it will enter the balance and leave the rest outstanding.',loanPartialHint:'Enter only the amount received, for example 50,000 of 75,000; the remaining 25,000 is calculated automatically.',partialHint:'You can record a partial payment.',loanAmountHint:'Enter the original loan total. Enter money already received below; record later repayments separately. The remainder is calculated automatically.',dealAmountHint:'Original contract amount. Record partial payments separately.',belowPaid:'The total cannot be less than the amount already received. Undo the payment first if needed.'});
-  Object.assign(ru,{notInBalance:'не входит в баланс',inBalance:'зачислено в баланс',allUnpaidDeals:'Все неоплаченные сделки',paidDealsForMonth:'Оплаченные сделки за месяц',receivedNetProfit:'Полученная чистая прибыль',totalForMonth:'Итого за месяц',totalExpected:'Итого ожидается',noScheduledDeals:'Неоплаченных коммерческих сделок пока нет.',noPaidDeals:'В этом месяце ещё нет оплаченных коммерческих сделок.'});
-  Object.assign(kz,{notInBalance:'нақты қалдыққа кірмейді',inBalance:'балансқа түсті',allUnpaidDeals:'Барлық төленбеген мәмілелер',paidDealsForMonth:'Ай ішінде төленген мәмілелер',receivedNetProfit:'Алынған таза пайда',totalForMonth:'Ай бойынша барлығы',totalExpected:'Барлығы күтіледі',noScheduledDeals:'Төленбеген коммерциялық мәмілелер әзірге жоқ.',noPaidDeals:'Бұл айда төленген коммерциялық мәмілелер әлі жоқ.'});
-  Object.assign(en,{notInBalance:'not in balance',inBalance:'credited to balance',allUnpaidDeals:'All unpaid deals',paidDealsForMonth:'Deals paid this month',receivedNetProfit:'Received net profit',totalForMonth:'Total for the month',totalExpected:'Total expected',noScheduledDeals:'No unpaid business deals yet.',noPaidDeals:'No business deals have been paid this month yet.'});
+  Object.assign(ru,{notInBalance:'не входит в баланс',inBalance:'зачислено в баланс',allUnpaidDeals:'Все ожидаемые поступления',paidDealsForMonth:'Оплаченные сделки за месяц',receivedNetProfit:'Полученная чистая прибыль',expectedReceipts:'Ожидается к получению',businessProfit:'Чистая прибыль',loanReturn:'Возврат займа',totalForMonth:'Итого за месяц',totalExpected:'Всего к получению',noScheduledDeals:'Ожидаемых поступлений пока нет.',noPaidDeals:'В этом месяце ещё нет оплаченных коммерческих сделок.'});
+  Object.assign(kz,{notInBalance:'нақты қалдыққа кірмейді',inBalance:'балансқа түсті',allUnpaidDeals:'Барлық күтілетін түсімдер',paidDealsForMonth:'Ай ішінде төленген мәмілелер',receivedNetProfit:'Алынған таза пайда',expectedReceipts:'Алу күтілуде',businessProfit:'Таза пайда',loanReturn:'Қарыз қайтарымы',totalForMonth:'Ай бойынша барлығы',totalExpected:'Алуға барлығы',noScheduledDeals:'Күтілетін түсімдер әзірге жоқ.',noPaidDeals:'Бұл айда төленген коммерциялық мәмілелер әлі жоқ.'});
+  Object.assign(en,{notInBalance:'not in balance',inBalance:'credited to balance',allUnpaidDeals:'All expected receipts',paidDealsForMonth:'Deals paid this month',receivedNetProfit:'Received net profit',expectedReceipts:'Expected receipts',businessProfit:'Net profit',loanReturn:'Loan repayment',totalForMonth:'Total for the month',totalExpected:'Total to receive',noScheduledDeals:'No expected receipts yet.',noPaidDeals:'No business deals have been paid this month yet.'});
   function tx(key) { return (window.currentLang === 'kz' ? kz : window.currentLang === 'en' ? en : ru)[key] || ru[key] || key; }
   function esc(v) { return String(v ?? '').replace(/[&<>'"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;',"'":'&#39;','"':'&quot;'}[c])); }
   function read() { try { const d=JSON.parse(localStorage.getItem(KEY)||'[]'); return Array.isArray(d)?d:[]; } catch (_) { return []; } }
@@ -50,27 +50,38 @@
     const got = valid.reduce((s,d) => s + paid(d), 0);
     return { open, revenue:open.reduce((s,d)=>s+remaining(d),0), profit:open.filter(d=>d.kind!=='loan').reduce((s,d)=>s+Math.max(0, net(d) * (remaining(d)/Math.max(1,n(d.amount)))),0), due:due.reduce((s,d)=>s+remaining(d),0), got };
   }
-  // Only the net amount still to be credited can become factual income.
-  // A loan repayment returns principal and is not earned income.
+  // The Expected dashboard mode is a cash forecast: business deals contribute
+  // only their remaining net profit, while loans contribute the outstanding
+  // principal. A loan is still kept out of the received-profit KPI because a
+  // principal repayment is not earned profit.
   function expectedDeals(wallet) {
     return read().filter(d => {
-      if (d.kind === 'loan' || status(d) === 'cancelled' || status(d) === 'paid') return false;
+      if (status(d) === 'cancelled' || status(d) === 'paid') return false;
       if (wallet !== 'all' && (d.wallet || 'personal') !== wallet) return false;
       return remaining(d) > 0;
     });
   }
   function expectedNet(d) {
-    return Math.max(0, net(d) * remaining(d) / Math.max(1, n(d.amount)));
+    return d.kind === 'loan'
+      ? remaining(d)
+      : Math.max(0, net(d) * remaining(d) / Math.max(1, n(d.amount)));
   }
+  window.TIINExpectedDealBreakdown = function(wallet) {
+    const rows = expectedDeals(wallet);
+    const businessProfit = rows.filter(d => d.kind !== 'loan').reduce((total, d) => total + expectedNet(d), 0);
+    const loanReturns = rows.filter(d => d.kind === 'loan').reduce((total, d) => total + remaining(d), 0);
+    return { businessProfit, loanReturns, total:businessProfit + loanReturns };
+  };
   window.TIINExpectedDealIncome = function(year, month, wallet) {
-    return expectedDeals(wallet).reduce((total, d) => total + expectedNet(d), 0);
+    return window.TIINExpectedDealBreakdown(wallet).total;
   };
   window.openTIINExpectedDeals = function() {
     const rows = expectedDeals(currentWallet);
-    const total = rows.reduce((sum, d) => sum + expectedNet(d), 0);
-    document.getElementById('modal').innerHTML = '<div class="tiin-sheet"><div class="tiin-sheet-handle"></div><h2>'+tx('forecastProfit')+'</h2><p class="planning-modal-description">'+tx('allUnpaidDeals')+' · '+tx('notInBalance')+'</p>'+
-      '<div class="tiin-profit-total"><span>'+tx('totalExpected')+'</span><strong>'+fmt(total)+'</strong></div>'+
-      (rows.length ? '<div class="deal-payments">'+rows.map(d => '<div class="tiin-expected-row"><span><b>'+esc(d.title)+'</b><small>'+(d.plannedDate ? esc(dateLabel(d.plannedDate))+' · ' : '')+tx('remaining')+': '+fmt(remaining(d))+'</small></span><strong>'+fmt(expectedNet(d))+'</strong></div>').join('')+'</div>' : '<p class="planning-modal-description">'+tx('noScheduledDeals')+'</p>')+
+    const breakdown = window.TIINExpectedDealBreakdown(currentWallet);
+    document.getElementById('modal').innerHTML = '<div class="tiin-sheet"><div class="tiin-sheet-handle"></div><h2>'+tx('expectedReceipts')+'</h2><p class="planning-modal-description">'+tx('allUnpaidDeals')+' · '+tx('notInBalance')+'</p>'+
+      '<div class="tiin-profit-total"><span>'+tx('totalExpected')+'</span><strong>'+fmt(breakdown.total)+'</strong></div>'+
+      '<div class="tiin-profit-breakdown"><span>'+tx('businessProfit')+': <b>'+fmt(breakdown.businessProfit)+'</b></span><span>'+tx('loanReturn')+': <b>'+fmt(breakdown.loanReturns)+'</b></span></div>'+
+      (rows.length ? '<div class="deal-payments">'+rows.map(d => '<div class="tiin-expected-row"><span><b>'+esc(d.title)+'</b><small>'+(d.plannedDate ? esc(dateLabel(d.plannedDate))+' · ' : '')+(d.kind==='loan'?tx('loanReturn'):tx('businessProfit'))+' · '+tx('remaining')+': '+fmt(remaining(d))+'</small></span><strong>'+fmt(expectedNet(d))+'</strong></div>').join('')+'</div>' : '<p class="planning-modal-description">'+tx('noScheduledDeals')+'</p>')+
       '<button class="btn btn-gold" style="width:100%;margin-top:16px" onclick="closeModal();openDeals()">'+tx('title')+' →</button></div>';
     document.getElementById('modalOverlay').classList.add('open');
   };
