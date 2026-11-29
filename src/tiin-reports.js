@@ -10,6 +10,11 @@
   const shortDate = iso => new Date(`${iso}T00:00:00`).toLocaleDateString(locale(), { day:'numeric', month:'short', year:'numeric' });
 
   function allTransactions() {
+    if (typeof window.TIINLedgerAudit === 'function') {
+      const rows = window.TIINLedgerAudit().transactions;
+      const actual = typeof isActualTransaction === 'function' ? rows.filter(isActualTransaction) : rows;
+      return typeof filterTxnsByWallet === 'function' ? filterTxnsByWallet(actual) : actual;
+    }
     const result = [];
     for (let index = 0; index < localStorage.length; index += 1) {
       const key = localStorage.key(index);
@@ -68,7 +73,10 @@
   }
 
   window.openTIINStatement = function openTIINStatement(scope) {
-    const monthly = typeof getTxns === 'function' ? filterTxnsByWallet(getTxns(currentYear, currentMonth)) : [];
+    const monthlyRows = typeof window.getAccountingTxns === 'function'
+      ? window.getAccountingTxns(currentYear, currentMonth)
+      : (typeof getTxns === 'function' ? getTxns(currentYear, currentMonth) : []);
+    const monthly = typeof filterTxnsByWallet === 'function' ? filterTxnsByWallet(monthlyRows) : monthlyRows;
     const isIncome = scope === 'month-income';
     let rows = monthly;
     let heading = tr('Операции за месяц', 'Айлық операциялар', 'Monthly transactions');
@@ -79,8 +87,8 @@
     }
     if (scope === 'month-balance') {
       const values = totals(monthly);
-      const closing = typeof carriedBalance === 'function'
-        ? carriedBalance(currentYear, currentMonth)
+      const closing = typeof window.carriedBalance === 'function'
+        ? window.carriedBalance(currentYear, currentMonth)
         : values.net;
       const opening = closing - values.net;
       heading = tr('Сверка баланса за месяц', 'Айлық баланс салыстыруы', 'Monthly balance reconciliation');

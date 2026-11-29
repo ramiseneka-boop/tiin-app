@@ -25,7 +25,7 @@
 
   window.renderTransactions = function renderTransactionsV2() {
     const el = document.getElementById('tab-transactions');
-    let txns = filterTxnsByWallet(getTxns(currentYear, currentMonth));
+    let txns = filterTxnsByWallet(window.getAccountingTxns ? window.getAccountingTxns(currentYear, currentMonth) : getTxns(currentYear, currentMonth));
     const tr = (ru, kz, en) => window.tiinText ? window.tiinText(ru, kz, en) : ru;
     const filters = '';
     if (!txns.length) { el.innerHTML = filters + `<div class="empty"><div class="emoji">📭</div><p>${t('noTransactions')}</p></div>`; return; }
@@ -92,7 +92,8 @@
   // Start the rolling balance at the last real month near the currently viewed one.
   // This deliberately ignores unrelated old/demo records from earlier years.
   function walletTransactions(year, month) {
-    return filterTxnsByWallet(getTxns(year, month));
+    const rows = window.getAccountingTxns ? window.getAccountingTxns(year, month) : getTxns(year, month);
+    return filterTxnsByWallet(rows);
   }
 
   function monthNet(year, month) {
@@ -145,6 +146,10 @@
     }
     return total;
   }
+  // Reports and the integrity screen must use the exact same accounting
+  // functions as the dashboard; otherwise two screens can show two balances.
+  window.monthNet = monthNet;
+  window.carriedBalance = carriedBalance;
 
 
   // Balance artwork follows the device's local time, without using UTC.
@@ -243,7 +248,7 @@
       panel.className = 'desktop-context';
       actions.insertAdjacentElement('afterend', panel);
     }
-    const txns = filterTxnsByWallet(getTxns(currentYear, currentMonth));
+    const txns = walletTransactions(currentYear, currentMonth);
     const expense = txns.filter(tx => tx.type === 'expense').reduce((sum, tx) => sum + Number(tx.amount || 0), 0);
     panel.innerHTML = `<div class="desktop-context-title">${text('Этот месяц', 'Осы ай', 'This month')}</div>
       <div class="desktop-context-number">${fmt(expense)}</div>
@@ -812,6 +817,9 @@
   }
 
   function transactionsBetween(start, end) {
+    if (typeof window.TIINLedgerAudit === 'function') {
+      return filterTxnsByWallet(window.TIINLedgerAudit().transactions).filter(tx => tx.date >= start && tx.date <= end);
+    }
     const all = [];
     for (let i = 0; i < localStorage.length; i++) {
       const key = localStorage.key(i);
@@ -895,7 +903,7 @@
         ? { title:'Category expenses', total:'Total', operations:'transactions', empty:'No expenses in this category', comment:'No comment', close:'Done' }
         : { title:'Расходы по категории', total:'Всего', operations:'операций', empty:'В этой категории расходов нет', comment:'Без комментария', close:'Понятно' };
     const category = EXPENSE_CATS.find(item => item.id === categoryId) || { icon:'❓', name:categoryId };
-    const rows = filterTxnsByWallet(getTxns(currentYear, currentMonth))
+    const rows = filterTxnsByWallet(window.getAccountingTxns ? window.getAccountingTxns(currentYear, currentMonth) : getTxns(currentYear, currentMonth))
       .filter(tx => tx.type === 'expense' && tx.category === categoryId)
       .sort((a, b) => b.date.localeCompare(a.date) || String(b.id).localeCompare(String(a.id)));
     const total = rows.reduce((sum, tx) => sum + Number(tx.amount || 0), 0);

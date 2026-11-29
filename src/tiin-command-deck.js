@@ -11,7 +11,7 @@
   if (!document.getElementById('tiinFinanceCoachScript')) {
     const coach = document.createElement('script');
     coach.id = 'tiinFinanceCoachScript';
-    coach.src = 'src/tiin-finance-coach.js?v=19';
+    coach.src = 'src/tiin-finance-coach.js?v=20';
     coach.async = false;
     document.head.appendChild(coach);
   }
@@ -212,7 +212,7 @@
   function metrics() {
     try {
       if (typeof getTxns !== 'function' || typeof filterTxnsByWallet !== 'function') return { income: 0, expense: 0, count: 0 };
-      var txns = filterTxnsByWallet(getTxns(currentYear, currentMonth)) || [];
+      var txns = filterTxnsByWallet(window.getAccountingTxns ? window.getAccountingTxns(currentYear, currentMonth) : getTxns(currentYear, currentMonth)) || [];
       return txns.reduce(function (result, tx) {
         var value = Number(tx.amount || 0);
         if (tx.type === 'income') result.income += value;

@@ -43,7 +43,7 @@ test('reports provide card drill-down and selected-period PDF export', () => {
   assert.match(report, /value=\"all\"/);
   assert.match(report, /value=\"custom\"/);
   assert.match(report, /Where \/ purpose/);
-  assert.match(app, /src\/tiin-reports\.js\?v=9/);
+  assert.match(app, /src\/tiin-reports\.js\?v=10/);
   assert.match(sw, /src\/tiin-reports\.js/);
 });
 

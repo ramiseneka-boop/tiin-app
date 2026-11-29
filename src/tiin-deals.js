@@ -86,7 +86,7 @@
     document.getElementById('modalOverlay').classList.add('open');
   };
   window.openTIINReceivedDeals = function() {
-    const monthRows = filterTxnsByWallet(getTxns(currentYear, currentMonth));
+    const monthRows = filterTxnsByWallet(window.getAccountingTxns ? window.getAccountingTxns(currentYear, currentMonth) : getTxns(currentYear, currentMonth));
     const rows = monthRows.filter(row => row.type === 'income' && row.dealNetIncome === true && row.category === 'business');
     const total = rows.reduce((sum, row) => sum + n(row.amount), 0);
     const month = t('months_arr')[currentMonth] + ' ' + currentYear;

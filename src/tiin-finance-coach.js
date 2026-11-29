@@ -44,7 +44,7 @@
     saveGoals(goals); savePlan({ expectedIncome:p.expectedIncome, lifeAllocated:p.lifeAllocated });
   }
   function overallBalance() { const value=document.getElementById('totalBalance'); return num(value?.dataset.financeGrossBalance || (document.querySelector('.balance-hero .value.balance')?.textContent || value?.textContent || '0').replace(/[^0-9.,-]/g, '').replace(/,/g, '')); }
-  function txns(year, month) { return filterTxnsByWallet(getTxns(year, month)); }
+  function txns(year, month) { return filterTxnsByWallet(window.getAccountingTxns ? window.getAccountingTxns(year, month) : getTxns(year, month)); }
   function sum(list) { return list.reduce((total, item) => total + num(item.amount), 0); }
   // Себестоимость is an actual business cash outflow, so it always reduces
   // the factual total balance. It is deliberately excluded from the personal
@@ -145,7 +145,7 @@
   };
   function reminderItems() {
     const { year, month } = selectedMonth(), c = words(), items = [], now = new Date();
-    const all = filterTxnsByWallet(getTxns(year, month)).filter(item => item.type === 'expense');
+    const all = filterTxnsByWallet(window.getAccountingTxns ? window.getAccountingTxns(year, month) : getTxns(year, month)).filter(item => item.type === 'expense');
     const raw = (() => { try { return JSON.parse(localStorage.getItem('budgets') || '{}'); } catch (_) { return {}; } })();
     const dailyLimit = num(raw?.global?.daily);
     const daySpent = sum(all.filter(item => item.date === today()));

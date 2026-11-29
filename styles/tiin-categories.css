@@ -55,4 +55,8 @@ html.light .tiin-sticky-save{--modal-surface:#faf8f2}
 html.light .tiin-sticky-actions{--modal-surface:#faf8f2}
 .tiin-app-version{text-align:center;padding:22px 12px calc(140px + env(safe-area-inset-bottom,0px));color:var(--text2);font-size:12px}
 .tiin-app-version strong{display:block;margin-top:6px;color:var(--gold,#d8b75d);font-size:14px;letter-spacing:.03em}
+.tiin-audit .tiin-report-totals{margin:16px 0}.tiin-audit-alert,.tiin-audit-ok,.tiin-audit-note{margin:12px 0;padding:14px;border-radius:16px;border:1px solid rgba(230,190,92,.28);background:rgba(230,190,92,.07)}
+.tiin-audit-alert{border-color:rgba(255,105,125,.32);background:rgba(255,105,125,.08)}.tiin-audit-ok{color:#40d7a1;border-color:rgba(64,215,161,.28);background:rgba(64,215,161,.07)}
+.tiin-audit-row{display:flex;justify-content:space-between;gap:12px;padding:9px 0;border-top:1px solid rgba(148,163,184,.14)}.tiin-audit-row span{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.tiin-audit-row small{display:block;color:var(--text2);font-size:10px}.tiin-audit-row b{white-space:nowrap}
+.tiin-audit-difference{margin-top:12px;padding:14px;border-radius:16px}.tiin-audit-difference.warn{background:rgba(255,105,125,.09);border:1px solid rgba(255,105,125,.32)}.tiin-audit-difference.ok{background:rgba(64,215,161,.08);color:#20a879}.tiin-audit-difference small{display:block;margin-top:6px;line-height:1.45;color:var(--text2)}
 .tiin-simple-mode #balanceKpi,.tiin-simple-mode .expense-history-card{display:none!important}

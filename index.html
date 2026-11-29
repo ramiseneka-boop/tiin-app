@@ -853,6 +853,77 @@ function filterTxnsByWallet(txns) {
   return actual.filter(tx => (tx.wallet || 'personal') === currentWallet);
 }
 
+// Build one canonical ledger from every monthly storage bucket. A transaction
+// keeps the same id when it is moved to another month. Older sync builds could
+// leave the source copy behind, so summing every bucket independently counted
+// the same money twice. Prefer the copy stored in the month stated by its date
+// and never count another copy with the same id.
+function buildTIINLedgerAudit() {
+  const candidates = [];
+  const invalid = [];
+  for (let i = 0; i < localStorage.length; i += 1) {
+    const key = localStorage.key(i);
+    const match = /^txns_(\d{4})_(\d{1,2})$/.exec(key || '');
+    if (!match) continue;
+    let rows;
+    try { rows = JSON.parse(localStorage.getItem(key) || '[]'); } catch (_) {
+      invalid.push({ key, reason:'json' });
+      continue;
+    }
+    if (!Array.isArray(rows)) { invalid.push({ key, reason:'array' }); continue; }
+    rows.forEach((tx, index) => {
+      if (!tx || !['income', 'expense'].includes(tx.type) || !Number.isFinite(Number(tx.amount)) || Number(tx.amount) < 0) {
+        invalid.push({ key, index, reason:'transaction', tx });
+        return;
+      }
+      const storageYear = Number(match[1]);
+      const storageMonth = Number(match[2]);
+      const dateMatch = /^(\d{4})-(\d{2})-(\d{2})$/.exec(String(tx.date || ''));
+      const dateYear = dateMatch ? Number(dateMatch[1]) : storageYear;
+      const dateMonth = dateMatch ? Number(dateMatch[2]) - 1 : storageMonth;
+      candidates.push({
+        tx, key, index, storageYear, storageMonth, dateYear, dateMonth,
+        aligned: storageYear === dateYear && storageMonth === dateMonth
+      });
+    });
+  }
+  const grouped = new Map();
+  candidates.forEach(candidate => {
+    const identity = candidate.tx.id == null
+      ? `missing:${candidate.key}:${candidate.index}`
+      : `id:${String(candidate.tx.id)}`;
+    if (!grouped.has(identity)) grouped.set(identity, []);
+    grouped.get(identity).push(candidate);
+  });
+  const canonical = [];
+  const duplicates = [];
+  grouped.forEach(group => {
+    const preferred = group.find(candidate => candidate.aligned) || group[group.length - 1];
+    canonical.push(preferred);
+    if (group.length > 1) duplicates.push({ id:preferred.tx.id, kept:preferred, copies:group.filter(item => item !== preferred) });
+  });
+  const rawActual = candidates.filter(item => isActualTransaction(item.tx));
+  const canonicalActual = canonical.filter(item => isActualTransaction(item.tx));
+  const net = rows => rows.reduce((sum, item) => sum + (item.tx.type === 'income' ? Number(item.tx.amount) : -Number(item.tx.amount)), 0);
+  return {
+    rawCount:candidates.length,
+    canonicalCount:canonical.length,
+    invalid,
+    duplicates,
+    misplaced:candidates.filter(item => !item.aligned && item.tx.date),
+    duplicateNetImpact:net(rawActual) - net(canonicalActual),
+    allHistoryNet:net(canonicalActual),
+    transactions:canonical.map(item => item.tx),
+    records:canonical
+  };
+}
+window.TIINLedgerAudit = buildTIINLedgerAudit;
+window.getAccountingTxns = function getAccountingTxns(year, month) {
+  return buildTIINLedgerAudit().records
+    .filter(item => item.dateYear === year && item.dateMonth === month)
+    .map(item => item.tx);
+};
+
 function getAllTags() {
   const tags = new Set();
   for (let i = 0; i < localStorage.length; i++) {
@@ -950,7 +1021,7 @@ window.setExpenseCostMode = function(include) {
 function render() {
   document.getElementById('monthTitle').textContent = t('months_arr')[currentMonth] + ' ' + currentYear;
   updateStaticTexts();
-  const txns = filterTxnsByWallet(getTxns(currentYear, currentMonth));
+  const txns = filterTxnsByWallet(window.getAccountingTxns(currentYear, currentMonth));
   const inc = txns.filter(tx=>tx.type==='income').reduce((s,tx)=>s+tx.amount,0);
   const allExpenses = txns.filter(tx=>tx.type==='expense');
   const actualExpense = allExpenses.reduce((s,tx)=>s+tx.amount,0);
@@ -1085,7 +1156,7 @@ function renderTab() {
 
 function renderTransactions() {
   const el = document.getElementById('tab-transactions');
-  let txns = filterTxnsByWallet(getTxns(currentYear, currentMonth));
+  let txns = filterTxnsByWallet(window.getAccountingTxns(currentYear, currentMonth));
   
   // Tag filter
   const allTags = getAllTags();
@@ -1138,7 +1209,7 @@ function renderTransactions() {
 
 function renderAnalytics() {
   const el = document.getElementById('tab-analytics');
-  const txns = filterTxnsByWallet(getTxns(currentYear, currentMonth));
+  const txns = filterTxnsByWallet(window.getAccountingTxns(currentYear, currentMonth));
   const expenses = txns.filter(tx=>tx.type==='expense');
   const totalExp = expenses.reduce((s,tx)=>s+tx.amount,0);
   const curInc = txns.filter(tx=>tx.type==='income').reduce((s,tx)=>s+tx.amount,0);
@@ -1149,7 +1220,7 @@ function renderAnalytics() {
 
   let pm = currentMonth - 1, py = currentYear;
   if (pm < 0) { pm = 11; py--; }
-  const prevTxns = filterTxnsByWallet(getTxns(py, pm));
+  const prevTxns = filterTxnsByWallet(window.getAccountingTxns(py, pm));
   const prevExp = prevTxns.filter(tx=>tx.type==='expense').reduce((s,tx)=>s+tx.amount,0);
 
   // Forecast: fixed payments + daily spending + remaining
@@ -1260,7 +1331,7 @@ function renderWeeklyReport() {
     dates.forEach(d => { const dt = new Date(d); months.add(`${dt.getFullYear()}_${dt.getMonth()}`); });
     months.forEach(key => {
       const [y, m] = key.split('_').map(Number);
-      const txns = filterTxnsByWallet(getTxns(y, m));
+      const txns = filterTxnsByWallet(window.getAccountingTxns(y, m));
       txns.filter(tx => tx.type === 'expense' && dates.includes(tx.date)).forEach(tx => total += tx.amount);
     });
     return total;
@@ -1321,7 +1392,7 @@ function drawLineChart() {
   for (let i = 5; i >= 0; i--) {
     let m = currentMonth - i, y = currentYear;
     while (m < 0) { m += 12; y--; }
-    const txns = filterTxnsByWallet(getTxns(y, m));
+    const txns = filterTxnsByWallet(window.getAccountingTxns(y, m));
     months.push({ label: t('months_arr')[m].slice(0,3), exp: txns.filter(tx=>tx.type==='expense').reduce((s,tx)=>s+tx.amount,0) });
   }
   const maxVal = Math.max(...months.map(m=>m.exp), 1);
@@ -1353,7 +1424,7 @@ function drawStackedChart() {
   for (let i = 5; i >= 0; i--) {
     let m = currentMonth - i, y = currentYear;
     while (m < 0) { m += 12; y--; }
-    const txns = filterTxnsByWallet(getTxns(y, m)).filter(tx => tx.type === 'expense');
+    const txns = filterTxnsByWallet(window.getAccountingTxns(y, m)).filter(tx => tx.type === 'expense');
     const byCat = {};
     EXPENSE_CATS.forEach(c => { byCat[c.id] = 0; });
     txns.forEach(tx => { byCat[tx.category] = (byCat[tx.category] || 0) + tx.amount; });
@@ -1386,7 +1457,7 @@ function drawStackedChart() {
 function renderGoals() {
   const el = document.getElementById('tab-goals');
   const goals = getGoals();
-  const txns = filterTxnsByWallet(getTxns(currentYear, currentMonth));
+  const txns = filterTxnsByWallet(window.getAccountingTxns(currentYear, currentMonth));
   const inc = txns.filter(tx=>tx.type==='income').reduce((s,tx)=>s+tx.amount,0);
   const exp = txns.filter(tx=>tx.type==='expense').reduce((s,tx)=>s+tx.amount,0);
   const free = inc - exp;
@@ -1432,7 +1503,7 @@ function renderPayments() {
     let nextPayday = new Date(now.getFullYear(), now.getMonth(), payday);
     if (nextPayday <= now) nextPayday.setMonth(nextPayday.getMonth() + 1);
     const daysLeft = Math.ceil((nextPayday - now) / (1000 * 60 * 60 * 24));
-    const txns = filterTxnsByWallet(getTxns(now.getFullYear(), now.getMonth()));
+    const txns = filterTxnsByWallet(window.getAccountingTxns(now.getFullYear(), now.getMonth()));
     const balance = txns.filter(tx=>tx.type==='income').reduce((s,tx)=>s+tx.amount,0) - txns.filter(tx=>tx.type==='expense').reduce((s,tx)=>s+tx.amount,0);
     html += `<div class="payday-card">
       <div class="payday-days">${daysLeft}</div>
@@ -2193,23 +2264,23 @@ function deletePaymentItem(id) {
 }
 
 if ('serviceWorker' in navigator) {
-  window.addEventListener('load', () => navigator.serviceWorker.register('./service-worker.js?v=133', { updateViaCache: 'none' }).catch(() => {}));
+  window.addEventListener('load', () => navigator.serviceWorker.register('./service-worker.js?v=134', { updateViaCache: 'none' }).catch(() => {}));
 }
 
 init();
 </script>
-<script src="src/tiin-v2.js?v=39"></script>
+<script src="src/tiin-v2.js?v=40"></script>
 <script src="src/tiin-currency.js?v=4"></script>
   <script src="src/tiin-multicurrency.js?v=4"></script>
 <script src="src/tiin-auth-handoff.js?v=1"></script>
 <script src="src/tiin-sync.js?v=16"></script>
-<script id="tiinLimitsScript" src="src/tiin-limits.js?v=5"></script>
-<script src="src/tiin-command-deck.js?v=33"></script>
+<script id="tiinLimitsScript" src="src/tiin-limits.js?v=6"></script>
+<script src="src/tiin-command-deck.js?v=34"></script>
 <script src="src/tiin-deals.js?v=18"></script>
-<script src="src/tiin-settings.js?v=26"></script>
-<script src="src/tiin-reports.js?v=9"></script>
-<script src="src/tiin-categories.js?v=9"></script>
-<link rel="stylesheet" href="styles/tiin-categories.css?v=8">
+<script src="src/tiin-settings.js?v=27"></script>
+<script src="src/tiin-reports.js?v=10"></script>
+<script src="src/tiin-categories.js?v=10"></script>
+<link rel="stylesheet" href="styles/tiin-categories.css?v=9">
 <link rel="stylesheet" href="styles/tiin-obsidian-system.css?v=7">
 <link rel="stylesheet" href="styles/tiin-pearl-system.css?v=5">
 </body>

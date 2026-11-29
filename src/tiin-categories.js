@@ -360,7 +360,7 @@
   window.tiinAnalyticsDetails = function(categoryId, subId, itemId) {
     const row = category(categoryId) || {name:categoryId,icon:'•',subcategories:[]};
     const sub = row.subcategories?.find(entry => entry.id === subId);
-    const rows = filterTxnsByWallet(getTxns(currentYear,currentMonth)).filter(tx => tx.type === 'expense' && tx.category === categoryId && (!subId || (tx.subcategory || '__none') === subId));
+    const rows = filterTxnsByWallet(window.getAccountingTxns ? window.getAccountingTxns(currentYear,currentMonth) : getTxns(currentYear,currentMonth)).filter(tx => tx.type === 'expense' && tx.category === categoryId && (!subId || (tx.subcategory || '__none') === subId));
     const sum = list => list.reduce((value,tx) => value + Number(tx.amount || 0),0);
     const month = new Date(currentYear,currentMonth,1).toLocaleDateString(currentLang === 'en' ? 'en-US' : currentLang === 'kz' ? 'kk-KZ' : 'ru-RU',{month:'long',year:'numeric'});
     const itemList = tx => tx.itemSelections || tx.itemBreakdown || [];
