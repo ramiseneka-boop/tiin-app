@@ -400,22 +400,22 @@ html.light .currency-select { background:var(--surface); border-color:rgba(32,36
 .tx-base-amount { margin-top:3px; color:var(--text-secondary, #9da7ba); font-size:12px; font-weight:650; font-variant-numeric:tabular-nums; text-align:right; white-space:nowrap; }
 @media (max-width: 430px) { .tx-actions { min-width:96px; } .tx-base-amount { font-size:11px; } }
 
-/* Show income and expenses as separate daily cards in the same period. */
-.period-type-switches { grid-template-columns:repeat(3,minmax(0,1fr)); }
-.period-type-switch.selected.all { color:#F4D67B; background:rgba(212,175,90,.16); }
+/* Each date shows both flows and the net result in one card. */
 .history-period-totals { display:flex;gap:12px;text-align:right; }
 .history-period-totals span { display:block;white-space:nowrap;font-variant-numeric:tabular-nums; }
 .history-period-totals small { display:block;color:var(--text2);font-size:11px;text-transform:uppercase; }
 .history-period-totals b { display:block;margin-top:3px;font-size:16px; }
-.history-period-totals .income b,.history-type-heading.income b { color:#36D39A; }
-.history-period-totals .expense b,.history-type-heading.expense b { color:#FF737A; }
-.history-type-heading { display:flex;align-items:center;justify-content:space-between;gap:12px;margin:18px 0 10px;padding:13px 16px;border-radius:16px;border:1px solid rgba(157,167,186,.2);background:linear-gradient(145deg,#16233C,#101A2D);font-weight:750; }
-.history-type-heading b { white-space:nowrap;font-variant-numeric:tabular-nums; }
-html.light .history-type-heading { background:#FFFCF6;border-color:rgba(91,70,30,.16); }
+.history-period-totals .income b { color:#36D39A; }
+.history-period-totals .expense b { color:#FF737A; }
+#tab-transactions .day-metric.net b { color:#F4D67B !important; }
 @media (max-width:430px) {
   .expense-history-head { flex-wrap:wrap; }
   .history-period-totals { width:100%;justify-content:space-between; }
   .history-period-totals b { font-size:15px; }
+  #tab-transactions .day-header { display:block !important; }
+  #tab-transactions .day-totals { display:grid;grid-template-columns:repeat(3,minmax(0,1fr));width:100%;margin-top:12px;gap:5px; }
+  #tab-transactions .day-metric { min-width:0;align-items:center;text-align:center; }
+  #tab-transactions .day-metric b { font-size:clamp(11px,3.2vw,14px) !important; }
 }
 
 /* Income card shows factual cash or the unpaid net portion of scheduled deals. */

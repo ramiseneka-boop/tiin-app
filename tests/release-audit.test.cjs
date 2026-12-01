@@ -68,7 +68,7 @@ test('editing an expense waits for persistence and refreshes the factual balance
     'expenses must reduce the factual carried balance');
 });
 
-test('manual income appears in the KPI and alongside expenses in daily history', () => {
+test('income, expenses and net share one day card across months', () => {
   const app = read('index.html');
   const currency = read('src/tiin-multicurrency.js');
   const source = read('src/tiin-v2.js');
@@ -83,13 +83,14 @@ test('manual income appears in the KPI and alongside expenses in daily history',
     {id:'deposit-income',type:'income',amount:56000,category:'other_inc',date:'2026-12-01',wallet:'personal',comment:'Доход с депозита'},
     {id:'food',type:'expense',amount:17940,category:'food',date:'2026-12-01',wallet:'personal',comment:'Ужин'},
     {id:'health',type:'expense',amount:1172,category:'health',date:'2026-12-01',wallet:'personal',comment:'Аптека'},
-    {id:'road',type:'expense',amount:2577,category:'transport',date:'2026-12-01',wallet:'personal',comment:'Такси'}
+    {id:'road',type:'expense',amount:2577,category:'transport',date:'2026-12-01',wallet:'personal',comment:'Такси'},
+    {id:'prior-income',type:'income',amount:10000,category:'other_inc',date:'2026-11-30',wallet:'personal',comment:'Ноябрьский доход'}
   ];
   const host = {innerHTML:''};
   const scope = {
     window:{tiinLocale:()=>'ru-RU',localDateString:date=>`${date.getFullYear()}-${String(date.getMonth()+1).padStart(2,'0')}-${String(date.getDate()).padStart(2,'0')}`},
     document:{getElementById:()=>host,body:{classList:{contains:()=>false}}},
-    localStorage:{length:1,key:()=> 'txns_2026_11',getItem:key=>key==='txns_2026_11'?JSON.stringify(records):null},
+    localStorage:{length:2,key:index=>index===0?'txns_2026_11':'txns_2026_10',getItem:key=>key==='txns_2026_11'?JSON.stringify(records.filter(row=>row.date.startsWith('2026-12'))):key==='txns_2026_10'?JSON.stringify(records.filter(row=>row.date.startsWith('2026-11'))):null},
     currentLang:'ru',currentYear:2026,currentMonth:11,
     filterTxnsByWallet:rows=>rows,
     EXPENSE_CATS:[{id:'food',icon:'🍽️',name:'Еда'},{id:'health',icon:'🏥',name:'Здоровье'},{id:'transport',icon:'🚗',name:'Дорога'}],
@@ -98,18 +99,28 @@ test('manual income appears in the KPI and alongside expenses in daily history',
   };
   scope.render=()=>{scope.rendered=true;};
   scope.renderTransactions=()=>scope.window.renderTransactions();
-  vm.runInNewContext(source.slice(start,end),scope);
+  scope.editTx=id=>{scope.edited=id;};
+  scope.openTxActions=id=>{scope.menuOpened=id;};
+  const totals = source.slice(source.indexOf('  function dayTotals('),source.indexOf('  window.renderTransactions = function renderTransactionsV2'));
+  vm.runInNewContext(totals+source.slice(start,end),scope);
   scope.window.renderTransactions();
-  assert.match(host.innerHTML,/history-period-totals[\s\S]*\+56000 ₸[\s\S]*−21689 ₸/);
-  assert.match(host.innerHTML,/history-type-heading income[\s\S]*Доход с депозита/);
-  assert.match(host.innerHTML,/history-type-heading expense[\s\S]*Ужин/);
+  assert.match(host.innerHTML,/Вся история/);
+  assert.match(host.innerHTML,/data-date="2026-12-01"[\s\S]*\+56000 ₸[\s\S]*−21689 ₸[\s\S]*\+34311 ₸/);
+  assert.match(host.innerHTML,/data-date="2026-12-01"[\s\S]*Ужин[\s\S]*Доход с депозита/);
+  assert.match(host.innerHTML,/data-date="2026-11-30"[\s\S]*Ноябрьский доход/);
   assert.equal((host.innerHTML.match(/class="day-group"/g)||[]).length,2);
-  scope.window.setPeriodHistoryType('income');
+  scope.window.setExpenseHistoryPeriod('month');
   assert.equal((host.innerHTML.match(/class="day-group"/g)||[]).length,1);
   scope.window.revealSavedTransaction('2026-11-30');
   assert.equal(scope.currentMonth,10);
-  assert.equal(scope.window.tiinPeriodHistoryType,'all');
+  assert.equal(scope.window.tiinExpenseHistoryRange.type,'all');
   assert.ok(scope.rendered);
+  scope.currentMonth=11;
+  scope.window.openHistoryTx('2026-11-30','prior-income');
+  assert.equal(scope.currentMonth,10);
+  assert.equal(scope.edited,'prior-income');
+  scope.window.openHistoryTx('2026-11-30','prior-income','menu');
+  assert.equal(scope.menuOpened,'prior-income');
 });
 
 test('received income drill-down includes and labels loan repayments', () => {
