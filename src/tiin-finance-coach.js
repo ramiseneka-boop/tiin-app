@@ -306,6 +306,8 @@
   document.head.appendChild(monthCloseStyle);
   const forecastStyle=document.createElement('style');
   forecastStyle.textContent=`
+    #balanceKpi::before{display:none!important;content:none!important}
+    html:not(.light) #balanceKpi .label,html.light #balanceKpi .label{max-width:100%!important}
     #balanceKpi:has(.balance-kpi-payments){display:grid!important;grid-template-columns:minmax(0,1fr) minmax(108px,34%);grid-template-rows:auto auto auto;column-gap:9px;align-items:center;min-height:148px!important}
     #balanceKpi .label{grid-column:1/-1;grid-row:1}
     #balanceKpi .value.balance{grid-column:1;grid-row:2;min-width:0;white-space:nowrap!important}
