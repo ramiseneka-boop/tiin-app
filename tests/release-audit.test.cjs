@@ -71,10 +71,19 @@ test('manual income appears in the income KPI and opens the income day history',
   const app = read('index.html');
   const currency = read('src/tiin-multicurrency.js');
 
-  assert.match(app, /tx\.type === 'income' && !\(tx\.dealNetIncome === true && tx\.category === 'other_inc'\)/,
-    'ordinary factual income and paid deal margin must appear in Received');
+  assert.match(app, /\.filter\(tx => tx\.type === 'income'\)/,
+    'every factual income, including loan repayments, must appear in Received');
   assert.match(app, /window\.tiinPeriodHistoryType = type === 'income' \? 'income' : 'expense'/,
     'saving a base-currency transaction must reveal the matching daily history');
   assert.match(currency, /window\.tiinPeriodHistoryType = type === 'income' \? 'income' : 'expense'/,
     'saving a foreign-currency transaction must reveal the matching daily history');
+});
+
+test('received income drill-down includes and labels loan repayments', () => {
+  const deals = read('src/tiin-deals.js');
+
+  assert.match(deals, /const rows = monthRows\.filter\(row => row\.type === 'income'\)/,
+    'received drill-down must include every factual income row');
+  assert.match(deals, /row\.category === 'other_inc' \? tx\('loanReturn'\) : tx\('businessProfit'\)/,
+    'loan repayments must remain visibly distinct from commercial net profit');
 });
