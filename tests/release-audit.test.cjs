@@ -2,6 +2,7 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
 const test = require('node:test');
+const vm = require('node:vm');
 
 const root = path.join(__dirname, '..');
 const read = file => fs.readFileSync(path.join(root, file), 'utf8');
@@ -67,16 +68,48 @@ test('editing an expense waits for persistence and refreshes the factual balance
     'expenses must reduce the factual carried balance');
 });
 
-test('manual income appears in the income KPI and opens the income day history', () => {
+test('manual income appears in the KPI and alongside expenses in daily history', () => {
   const app = read('index.html');
   const currency = read('src/tiin-multicurrency.js');
-
+  const source = read('src/tiin-v2.js');
   assert.match(app, /\.filter\(tx => tx\.type === 'income'\)/,
     'every factual income, including loan repayments, must appear in Received');
-  assert.match(app, /window\.tiinPeriodHistoryType = type === 'income' \? 'income' : 'expense'/,
-    'saving a base-currency transaction must reveal the matching daily history');
-  assert.match(currency, /window\.tiinPeriodHistoryType = type === 'income' \? 'income' : 'expense'/,
-    'saving a foreign-currency transaction must reveal the matching daily history');
+  assert.match(app, /window\.revealSavedTransaction\(date\)/);
+  assert.match(currency, /window\.revealSavedTransaction\(date\)/);
+
+  const start = source.indexOf('  function historyCopy()');
+  const end = source.indexOf('  // === Analytics category drill-down', start);
+  const records = [
+    {id:'deposit-income',type:'income',amount:56000,category:'other_inc',date:'2026-12-01',wallet:'personal',comment:'Доход с депозита'},
+    {id:'food',type:'expense',amount:17940,category:'food',date:'2026-12-01',wallet:'personal',comment:'Ужин'},
+    {id:'health',type:'expense',amount:1172,category:'health',date:'2026-12-01',wallet:'personal',comment:'Аптека'},
+    {id:'road',type:'expense',amount:2577,category:'transport',date:'2026-12-01',wallet:'personal',comment:'Такси'}
+  ];
+  const host = {innerHTML:''};
+  const scope = {
+    window:{tiinLocale:()=>'ru-RU',localDateString:date=>`${date.getFullYear()}-${String(date.getMonth()+1).padStart(2,'0')}-${String(date.getDate()).padStart(2,'0')}`},
+    document:{getElementById:()=>host,body:{classList:{contains:()=>false}}},
+    localStorage:{length:1,key:()=> 'txns_2026_11',getItem:key=>key==='txns_2026_11'?JSON.stringify(records):null},
+    currentLang:'ru',currentYear:2026,currentMonth:11,
+    filterTxnsByWallet:rows=>rows,
+    EXPENSE_CATS:[{id:'food',icon:'🍽️',name:'Еда'},{id:'health',icon:'🏥',name:'Здоровье'},{id:'transport',icon:'🚗',name:'Дорога'}],
+    INCOME_CATS:[{id:'other_inc',icon:'🎁',name:'Другой доход'}],
+    fmt:value=>`${value} ₸`,esc:value=>String(value||''),text:ru=>ru,Date
+  };
+  scope.render=()=>{scope.rendered=true;};
+  scope.renderTransactions=()=>scope.window.renderTransactions();
+  vm.runInNewContext(source.slice(start,end),scope);
+  scope.window.renderTransactions();
+  assert.match(host.innerHTML,/history-period-totals[\s\S]*\+56000 ₸[\s\S]*−21689 ₸/);
+  assert.match(host.innerHTML,/history-type-heading income[\s\S]*Доход с депозита/);
+  assert.match(host.innerHTML,/history-type-heading expense[\s\S]*Ужин/);
+  assert.equal((host.innerHTML.match(/class="day-group"/g)||[]).length,2);
+  scope.window.setPeriodHistoryType('income');
+  assert.equal((host.innerHTML.match(/class="day-group"/g)||[]).length,1);
+  scope.window.revealSavedTransaction('2026-11-30');
+  assert.equal(scope.currentMonth,10);
+  assert.equal(scope.window.tiinPeriodHistoryType,'all');
+  assert.ok(scope.rendered);
 });
 
 test('received income drill-down includes and labels loan repayments', () => {

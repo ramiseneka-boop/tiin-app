@@ -15,7 +15,7 @@
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&display=swap" rel="stylesheet">
 <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
 <link rel="manifest" href="manifest.json">
-<link rel="stylesheet" href="styles/tiin-v2.css?v=13">
+<link rel="stylesheet" href="styles/tiin-v2.css?v=14">
 <link href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;600;700;800&display=swap" rel="stylesheet">
 <style>
 *,*::before,*::after{box-sizing:border-box;margin:0;padding:0}
@@ -1763,13 +1763,10 @@ function saveTx(type) {
   txns.push({ id: Date.now(), type, amount, category: cat.dataset.id, comment, date, wallet, tags,
     ...(type === 'expense' && window.tiinExpenseFields ? window.tiinExpenseFields() : {}) });
   saveTxns(y, m, txns);
-  // Show the type that was just saved. Otherwise a newly added income is
-  // persisted and included in the balance but remains hidden behind the last
-  // selected "Expenses" filter, which looks like a failed save.
-  window.tiinPeriodHistoryType = type === 'income' ? 'income' : 'expense';
   closeModal();
   toast(type === 'income' ? t('incomeAdded') : t('expenseAdded'));
-  if (y === currentYear && m === currentMonth) render();
+  if (window.revealSavedTransaction) window.revealSavedTransaction(date);
+  else { currentYear = y; currentMonth = m; render(); }
 }
 
 function deleteTx(id) {
@@ -2269,14 +2266,14 @@ function deletePaymentItem(id) {
 }
 
 if ('serviceWorker' in navigator) {
-  window.addEventListener('load', () => navigator.serviceWorker.register('./service-worker.js?v=136', { updateViaCache: 'none' }).catch(() => {}));
+  window.addEventListener('load', () => navigator.serviceWorker.register('./service-worker.js?v=137', { updateViaCache: 'none' }).catch(() => {}));
 }
 
 init();
 </script>
-<script src="src/tiin-v2.js?v=41"></script>
+<script src="src/tiin-v2.js?v=42"></script>
 <script src="src/tiin-currency.js?v=4"></script>
-  <script src="src/tiin-multicurrency.js?v=4"></script>
+  <script src="src/tiin-multicurrency.js?v=5"></script>
 <script src="src/tiin-auth-handoff.js?v=1"></script>
 <script src="src/tiin-sync.js?v=16"></script>
 <script id="tiinLimitsScript" src="src/tiin-limits.js?v=6"></script>

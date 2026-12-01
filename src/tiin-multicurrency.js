@@ -115,10 +115,10 @@
     });
     localStorage.setItem(LAST_CURRENCY_KEY, currencyCode);
     saveTxns(d.getFullYear(), d.getMonth(), txns);
-    window.tiinPeriodHistoryType = type === 'income' ? 'income' : 'expense';
     closeModal();
     toast(type === 'income' ? t('incomeAdded') : t('expenseAdded'));
-    if (d.getFullYear() === currentYear && d.getMonth() === currentMonth) render();
+    if (window.revealSavedTransaction) window.revealSavedTransaction(date);
+    else { currentYear = d.getFullYear(); currentMonth = d.getMonth(); render(); }
   };
 
   function editCurrencyBlock(tx) {

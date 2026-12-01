@@ -8,7 +8,7 @@
     const styles = document.createElement('link');
     styles.id = 'tiinV2FinalStyles';
     styles.rel = 'stylesheet';
-    styles.href = 'styles/tiin-v2.css?v=11';
+    styles.href = 'styles/tiin-v2.css?v=14';
     document.head.appendChild(styles);
   }
 
@@ -839,8 +839,18 @@
   };
 
   window.setPeriodHistoryType = function setPeriodHistoryType(type) {
-    window.tiinPeriodHistoryType = type === 'income' ? 'income' : 'expense';
+    window.tiinPeriodHistoryType = ['income', 'expense'].includes(type) ? type : 'all';
     renderTransactions();
+  };
+
+  window.revealSavedTransaction = function revealSavedTransaction(date) {
+    const saved = new Date(date + 'T00:00:00');
+    if (Number.isNaN(saved.getTime())) return;
+    currentYear = saved.getFullYear();
+    currentMonth = saved.getMonth();
+    window.tiinExpenseHistoryRange = { type:'month' };
+    window.tiinPeriodHistoryType = 'all';
+    render();
   };
 
   window.applyExpenseHistoryDates = function applyExpenseHistoryDates() {
@@ -861,25 +871,29 @@
     const copy = historyCopy();
     const range = expenseHistoryRange();
     const state = window.tiinExpenseHistoryRange || { type:'month' };
-    const historyType = window.tiinPeriodHistoryType === 'income' ? 'income' : 'expense';
-    const isIncome = historyType === 'income';
+    const historyType = ['income', 'expense'].includes(window.tiinPeriodHistoryType) ? window.tiinPeriodHistoryType : 'all';
     const transactions = transactionsBetween(range.start, range.end)
-      .filter(tx => tx.type === historyType)
+      .filter(tx => (tx.type === 'income' || tx.type === 'expense') && (historyType === 'all' || tx.type === historyType))
       .sort((a, b) => b.date.localeCompare(a.date) || String(b.id).localeCompare(String(a.id)));
-    const total = transactions.reduce((sum, tx) => sum + Number(tx.amount || 0), 0);
+    const incomeTotal = transactions.filter(tx => tx.type === 'income').reduce((sum, tx) => sum + Number(tx.amount || 0), 0);
+    const expenseTotal = transactions.filter(tx => tx.type === 'expense').reduce((sum, tx) => sum + Number(tx.amount || 0), 0);
     const selected = state.type || 'month';
     const chip = (type, label) => `<button type="button" class="expense-range-chip ${selected === type ? 'selected' : ''}" onclick="setExpenseHistoryPeriod('${type}')">${label}</button>`;
     const typeSwitch = (type, label) => `<button type="button" class="period-type-switch ${historyType === type ? 'selected ' + type : ''}" onclick="setPeriodHistoryType('${type}')">${type === 'income' ? '↑' : '↓'} ${label}</button>`;
     const customOpen = selected === 'custom';
-    const title = isIncome ? copy.incomesTitle : copy.expensesTitle;
-    const typeLabel = isIncome ? copy.incomes : copy.expenses;
-    const noteText = isIncome ? copy.incomeNote : copy.expenseNote;
-    const singleLabel = isIncome ? copy.income : copy.expense;
-    let html = `<section class="expense-history-card ${isIncome ? 'income-history-card' : ''}"><div class="expense-history-head"><div><h3>${isIncome ? '💰' : '🧾'} ${title}</h3><p>${rangeLabel(range)}</p></div><div class="expense-history-total ${isIncome ? 'income' : ''}"><small>${typeLabel}</small><b>${fmt(total)}</b></div></div><div class="period-type-switches">${typeSwitch('expense', copy.expenses)}${typeSwitch('income', copy.incomes)}</div><div class="expense-range-chips">${chip('week', copy.week)}${chip('fortnight', copy.fortnight)}${chip('month', copy.month)}${chip('custom', copy.custom)}</div>${customOpen ? `<div class="expense-range-form"><label>${copy.from}<input id="expenseRangeStart" type="date" value="${range.start}"></label><label>${copy.to}<input id="expenseRangeEnd" type="date" value="${range.end}"></label><button type="button" onclick="applyExpenseHistoryDates()">${copy.show}</button></div>` : ''}<p class="expense-history-note">${noteText} · ${transactions.length} ${copy.operations}</p></section>`;
-    if (!transactions.length) { el.innerHTML = html + `<div class="empty"><div class="emoji">📭</div><p>${isIncome ? copy.noIncomes : copy.noExpenses}</p></div>`; return; }
-    const groups = transactions.reduce((all, tx) => ((all[tx.date] ||= []).push(tx), all), {});
+    const title = historyType === 'all' ? text('Операции за период', 'Кезеңдегі операциялар', 'Transactions for a period') : historyType === 'income' ? copy.incomesTitle : copy.expensesTitle;
+    const noteText = historyType === 'all' ? text('Показаны только фактически проведённые операции', 'Тек нақты жүргізілген операциялар көрсетіледі', 'Only confirmed transactions are shown') : historyType === 'income' ? copy.incomeNote : copy.expenseNote;
+    let html = `<section class="expense-history-card"><div class="expense-history-head"><div><h3>🧾 ${title}</h3><p>${rangeLabel(range)}</p></div><div class="history-period-totals"><span class="income"><small>${copy.incomes}</small><b>+${fmt(incomeTotal)}</b></span><span class="expense"><small>${copy.expenses}</small><b>−${fmt(expenseTotal)}</b></span></div></div><div class="period-type-switches"><button type="button" class="period-type-switch ${historyType === 'all' ? 'selected all' : ''}" onclick="setPeriodHistoryType('all')">${text('Все','Барлығы','All')}</button>${typeSwitch('expense', copy.expenses)}${typeSwitch('income', copy.incomes)}</div><div class="expense-range-chips">${chip('week', copy.week)}${chip('fortnight', copy.fortnight)}${chip('month', copy.month)}${chip('custom', copy.custom)}</div>${customOpen ? `<div class="expense-range-form"><label>${copy.from}<input id="expenseRangeStart" type="date" value="${range.start}"></label><label>${copy.to}<input id="expenseRangeEnd" type="date" value="${range.end}"></label><button type="button" onclick="applyExpenseHistoryDates()">${copy.show}</button></div>` : ''}<p class="expense-history-note">${noteText} · ${transactions.length} ${copy.operations}</p></section>`;
+    if (!transactions.length) { el.innerHTML = html + `<div class="empty"><div class="emoji">📭</div><p>${historyType === 'income' ? copy.noIncomes : historyType === 'expense' ? copy.noExpenses : text('За этот период операций нет','Осы кезеңде операциялар жоқ','No transactions in this period')}</p></div>`; return; }
     const cats = [...EXPENSE_CATS, ...INCOME_CATS];
-    Object.keys(groups).sort().reverse().forEach(date => {
+    const renderType = (type, rows) => {
+      if (!rows.length) return;
+      const isIncome = type === 'income';
+      const singleLabel = isIncome ? copy.income : copy.expense;
+      const total = rows.reduce((sum, tx) => sum + Number(tx.amount || 0), 0);
+      html += `<section class="history-type-heading ${type}"><span>${isIncome ? '💰' : '🧾'} ${isIncome ? copy.incomes : copy.expenses}</span><b>${isIncome ? '+' : '−'}${fmt(total)}</b></section>`;
+      const groups = rows.reduce((all, tx) => ((all[tx.date] ||= []).push(tx), all), {});
+      Object.keys(groups).sort().reverse().forEach(date => {
       const items = groups[date]; const daily = items.reduce((sum, tx) => sum + Number(tx.amount || 0), 0);
       const label = new Date(date + 'T00:00:00').toLocaleDateString(window.tiinLocale(), { weekday:'short', day:'numeric', month:'long' });
       html += `<section class="day-group"><header class="day-header"><div class="day-heading"><div class="day-title">${label}</div><div class="day-caption">${singleLabel}</div></div><div class="day-totals"><span class="day-metric ${isIncome ? 'income' : 'expense'}"><small>${singleLabel}</small><b>${isIncome ? '+' : '−'}${fmt(daily)}</b></span></div></header>`;
@@ -891,7 +905,10 @@
         html += `<article class="tx-item" data-tx-id="${id}" onclick="editTx(decodeURIComponent(this.dataset.txId))"><div class="tx-icon">${cat.icon}</div><div class="tx-info"><div class="tx-cat">${wallet}${esc(cat.name)}</div><div class="tx-comment">${note}</div></div><div class="tx-actions"><div class="tx-amount ${isIncome ? 'income' : 'expense'}">${isIncome ? '+' : '−'}${fmt(tx.amount)}</div><button class="tx-menu" type="button" aria-label="${text('Действия с операцией','Операция әрекеттері','Transaction actions')}" onclick="event.stopPropagation();openTxActions('${id}')">⋮</button></div></article>`;
       });
       html += '</section>';
-    });
+      });
+    };
+    if (historyType !== 'expense') renderType('income', transactions.filter(tx => tx.type === 'income'));
+    if (historyType !== 'income') renderType('expense', transactions.filter(tx => tx.type === 'expense'));
     el.innerHTML = html;
   };
 
