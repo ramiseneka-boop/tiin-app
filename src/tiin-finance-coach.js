@@ -15,6 +15,7 @@
   };
   function monthKey(year, month) { return `${year}-${String(month + 1).padStart(2, '0')}`; }
   function selectedMonth() {
+    if (typeof currentYear === 'number' && typeof currentMonth === 'number') return { year:currentYear, month:currentMonth };
     const title = document.getElementById('monthTitle')?.textContent || '';
     const match = title.match(/(\d{4})/);
     const names = ['январ','феврал','март','апрел','ма','июн','июл','август','сентябр','октябр','ноябр','декабр'];
@@ -57,36 +58,29 @@
     return /(?:себестоим|өзіндік\s*құн|cost\s*of\s*goods|\bcogs\b)/i.test(label);
   }
   function monthExpenses(year, month) {
-    return sum(txns(year, month).filter(item => item.type === 'expense' && !isBusinessCost(item)));
+    // A linked payment is an obligation, not spending from the living envelope.
+    // Its expense already reduced the factual balance on the day it was paid.
+    return sum(txns(year, month).filter(item => item.type === 'expense' && !isBusinessCost(item) && !item.paymentScheduleId));
   }
-  function paymentScheduleExpenses(year, month) {
-    // This is the live source behind the current Payments screen.
+  function monthlyPayments(year, month) {
+    // Match the Payments screen: one row and one paid operation per schedule
+    // in the chosen month. Old recurring rows are already migrated there.
     let schedules = [];
-    try { schedules = JSON.parse(localStorage.getItem('tiin_payment_schedules_v2') || '[]'); } catch (_) { return []; }
-    const daysInMonth = new Date(year, month + 1, 0).getDate();
-    return schedules.reduce((total, item) => {
-      const value = num(item.amount);
-      if (!value) return total;
-      if (item.repeat === 'once') return String(item.date || '').startsWith(monthKey(year, month)) ? total + value : total;
-      if (item.repeat === 'weekly') {
-        const weekday = Number.isFinite(Number(item.weekday)) ? Number(item.weekday) : 1;
-        let occurrences = 0;
-        for (let day = 1; day <= daysInMonth; day += 1) if (new Date(year, month, day).getDay() === weekday) occurrences += 1;
-        return total + value * occurrences;
-      }
-      return total + value; // monthly is the default
-    }, 0);
-  }
-  function recurringExpenses(year, month) {
-    const scheduled = paymentScheduleExpenses(year, month);
-    if (scheduled) return scheduled;
-    // Fallback only for accounts not yet migrated to the new payment schedules.
-    return sum(getRecurring().filter(item => {
-      if (item.type !== 'expense') return false;
-      if (!item.startMonth) return true;
-      const [y, m] = item.startMonth.split('-').map(Number);
-      return year > y || (year === y && month >= m - 1);
-    }));
+    try { schedules = JSON.parse(localStorage.getItem('tiin_payment_schedules_v2') || '[]'); } catch (_) {}
+    if (!Array.isArray(schedules)) schedules = [];
+    const key = monthKey(year, month);
+    const wallet = typeof currentWallet === 'string' ? currentWallet : 'all';
+    const paidIds = new Set(txns(year, month)
+      .filter(item => item.type === 'expense' && item.paymentScheduleId && item.paymentPeriod === key && !window.isTIINLegacyAutoPayment?.(item))
+      .map(item => String(item.paymentScheduleId)));
+    const rows = schedules.filter(item =>
+      !item.archived && num(item.amount) > 0 &&
+      (wallet === 'all' || (item.wallet || 'personal') === wallet) &&
+      (item.repeat !== 'once' || String(item.date || '').startsWith(key))
+    );
+    const total = rows.reduce((value, item) => value + num(item.amount), 0);
+    const pending = rows.reduce((value, item) => value + (paidIds.has(String(item.id)) ? 0 : num(item.amount)), 0);
+    return { total, pending, paid:total-pending };
   }
   function totalAutoRate() { return Math.min(100, getGoals().reduce((total, goal) => total + Math.max(0, Math.min(100, Number(goal.autoPercent) || 0)), 0)); }
   function metrics() {
@@ -96,13 +90,13 @@
     const daysLeft = isCurrent ? Math.max(1, daysInMonth - now.getDate() + 1) : daysInMonth;
     const actualIncome = sum(txns(year, month).filter(item => item.type === 'income'));
     const expected = num(p.expectedIncome) || actualIncome;
-    const mandatory = recurringExpenses(year, month), auto = expected * totalAutoRate() / 100;
+    const payments = monthlyPayments(year, month), mandatory = payments.pending, auto = expected * totalAutoRate() / 100;
     const spent = monthExpenses(year, month), lifeAllocated=num(p.lifeAllocated), savingsAllocated=savingsTotal();
     const budget = lifeAllocated || Math.max(0, expected - mandatory - auto);
     const lifeRemaining=Math.max(0,lifeAllocated-spent);
     const available = Math.max(0, budget - spent - (lifeAllocated ? mandatory : 0));
-    const balance=overallBalance(), reserve=Math.max(0,balance-lifeRemaining-savingsAllocated);
-    return { expected, mandatory, auto, spent, budget, lifeAllocated, lifeRemaining, savingsAllocated, balance, reserve, available, daily:available / daysLeft, daysLeft };
+    const balance=overallBalance(), reserve=balance-lifeRemaining-savingsAllocated-mandatory;
+    return { expected, mandatory, payments, auto, spent, budget, lifeAllocated, lifeRemaining, savingsAllocated, balance, reserve, available, daily:available / daysLeft, daysLeft };
   }
   function setModal(html) { document.getElementById('modal').innerHTML = html; document.getElementById('modalOverlay').classList.add('open'); }
   function monthTitle(year, month) { return new Intl.DateTimeFormat(language()==='ru'?'ru-RU':language()==='en'?'en-GB':'kk-KZ',{month:'long',year:'numeric'}).format(new Date(year,month,1)); }
@@ -261,8 +255,8 @@
     const m=metrics(), kpi=document.getElementById('balanceKpi');
     if (!kpi) return;
 
-    // Forecast = current factual balance minus money still reserved for this
-    // month's living budget and savings. Actual expenses are already in gross.
+    // Paid bills are already in the factual balance; only unpaid obligations
+    // remain in the forecast alongside living and goal allocations.
     kpi.querySelector('.label').textContent=tr('Прогноз на конец месяца','Ай соңындағы болжам','End-of-month forecast');
     const value=kpi.querySelector('.value');
     if (value) value.textContent=fmt(m.reserve);
@@ -273,6 +267,13 @@
       kpi.appendChild(explanation);
     }
     explanation.textContent=tr('На жизнь осталось','Өмірге қалғаны','Living budget remaining')+' '+fmt(m.lifeRemaining);
+    let payments=kpi.querySelector('.balance-kpi-payments');
+    if (!payments) {
+      payments=document.createElement('div');
+      payments.className='balance-kpi-payments';
+      kpi.appendChild(payments);
+    }
+    payments.innerHTML='<small>'+tr('Платежи за месяц','Айлық төлемдер','Monthly payments')+'</small><b>'+fmt(m.payments.total)+'</b><span>'+tr('К оплате','Төлеуге','Still due')+' '+fmt(m.payments.pending)+'</span>';
   }
   // Payment Tracker mutations used to refresh only their own screen.  Refresh
   // the whole app after every save so the monthly plan never keeps a stale total.
@@ -303,5 +304,23 @@
     @media(max-width:420px){.finance-actions{min-width:112px}.finance-close,.month-closed{font-size:9px;padding:6px}.month-close-heading h3{font-size:23px}.month-close-summary b{font-size:16px}}
   `;
   document.head.appendChild(monthCloseStyle);
+  const forecastStyle=document.createElement('style');
+  forecastStyle.textContent=`
+    #balanceKpi:has(.balance-kpi-payments){display:grid!important;grid-template-columns:minmax(0,1fr) minmax(108px,34%);grid-template-rows:auto auto auto;column-gap:9px;align-items:center;min-height:148px!important}
+    #balanceKpi .label{grid-column:1/-1;grid-row:1}
+    #balanceKpi .value.balance{grid-column:1;grid-row:2;min-width:0;white-space:nowrap!important}
+    #balanceKpi .balance-kpi-explanation{grid-column:1;grid-row:3;min-width:0}
+    #balanceKpi .balance-kpi-payments{grid-column:2;grid-row:2/4;min-width:0;padding-left:11px;border-left:1px solid rgba(190,197,214,.24);font-variant-numeric:tabular-nums;text-align:right;line-height:1.2}
+    #balanceKpi .balance-kpi-payments small,#balanceKpi .balance-kpi-payments b,#balanceKpi .balance-kpi-payments span{display:block}
+    #balanceKpi .balance-kpi-payments small{font-size:11px;color:#abb4c4}
+    #balanceKpi .balance-kpi-payments b{margin-top:6px;font-size:clamp(14px,4.4vw,20px);color:#f0c978;white-space:nowrap}
+    #balanceKpi .balance-kpi-payments span{margin-top:7px;font-size:10px;color:#abb4c4}
+    html:not(.light) #balanceKpi .value.balance,html.light #balanceKpi .value.balance{font-size:clamp(19px,5.8vw,32px)!important;letter-spacing:-1px!important}
+    html.light #balanceKpi .balance-kpi-payments{border-left-color:rgba(91,70,30,.18)}
+    html.light #balanceKpi .balance-kpi-payments small,html.light #balanceKpi .balance-kpi-payments span{color:#6e6557}
+    html.light #balanceKpi .balance-kpi-payments b{color:#9f722c}
+    @media(max-width:360px){#balanceKpi:has(.balance-kpi-payments){grid-template-columns:minmax(0,1fr) 103px;column-gap:5px}#balanceKpi .balance-kpi-payments{padding-left:7px}html:not(.light) #balanceKpi .value.balance,html.light #balanceKpi .value.balance{font-size:19px!important}}
+  `;
+  document.head.appendChild(forecastStyle);
   setTimeout(() => { migrateLegacySavings(); render(); notifyOnce(); }, 120);
 })();
