@@ -991,17 +991,18 @@ function refreshIncomeCard(monthTransactions) {
   const translate = window.tiinText;
   const label = document.getElementById('incomeCardLabel');
   const value = document.getElementById('totalIncome');
-  // Received remains a strict business-profit KPI. Expected is a cash forecast:
-  // it also includes outstanding personal-loan principal, shown separately in
-  // the drill-down so a repayment is never mislabelled as earned profit.
-  const receivedNetProfit = (monthTransactions || [])
-    .filter(tx => tx.type === 'income' && tx.dealNetIncome === true && tx.category === 'business')
+  // Received includes every factual income deliberately added by the user plus
+  // the net margin credited from paid commercial deals.  A personal-loan
+  // repayment changes the factual balance, but is principal rather than earned
+  // income, so the deal layer marks it and we keep it out of this KPI.
+  const receivedIncome = (monthTransactions || [])
+    .filter(tx => tx.type === 'income' && !(tx.dealNetIncome === true && tx.category === 'other_inc'))
     .reduce((sum, tx) => sum + Number(tx.amount || 0), 0);
   value.parentElement.classList.toggle('income-showing-expected', expected);
   const toggle = document.getElementById('incomeModeToggle');
   const note = document.getElementById('incomeModeNote');
-  label.textContent = expected ? translate('Ожидается к получению', 'Алу күтілуде', 'Expected receipts') : translate('Чистая прибыль', 'Таза пайда', 'Net profit');
-  value.textContent = fmt(expected ? (window.TIINExpectedDealIncome?.(currentYear, currentMonth, currentWallet) || 0) : receivedNetProfit);
+  label.textContent = expected ? translate('Ожидается к получению', 'Алу күтілуде', 'Expected receipts') : translate('Полученный доход', 'Алынған кіріс', 'Received income');
+  value.textContent = fmt(expected ? (window.TIINExpectedDealIncome?.(currentYear, currentMonth, currentWallet) || 0) : receivedIncome);
   value.classList.toggle('is-expected', expected);
   toggle.setAttribute('aria-label', translate('Вид дохода', 'Кіріс түрі', 'Income view'));
   toggle.querySelectorAll('button').forEach(button => {
@@ -1762,6 +1763,10 @@ function saveTx(type) {
   txns.push({ id: Date.now(), type, amount, category: cat.dataset.id, comment, date, wallet, tags,
     ...(type === 'expense' && window.tiinExpenseFields ? window.tiinExpenseFields() : {}) });
   saveTxns(y, m, txns);
+  // Show the type that was just saved. Otherwise a newly added income is
+  // persisted and included in the balance but remains hidden behind the last
+  // selected "Expenses" filter, which looks like a failed save.
+  window.tiinPeriodHistoryType = type === 'income' ? 'income' : 'expense';
   closeModal();
   toast(type === 'income' ? t('incomeAdded') : t('expenseAdded'));
   if (y === currentYear && m === currentMonth) render();
@@ -2264,12 +2269,12 @@ function deletePaymentItem(id) {
 }
 
 if ('serviceWorker' in navigator) {
-  window.addEventListener('load', () => navigator.serviceWorker.register('./service-worker.js?v=134', { updateViaCache: 'none' }).catch(() => {}));
+  window.addEventListener('load', () => navigator.serviceWorker.register('./service-worker.js?v=135', { updateViaCache: 'none' }).catch(() => {}));
 }
 
 init();
 </script>
-<script src="src/tiin-v2.js?v=40"></script>
+<script src="src/tiin-v2.js?v=41"></script>
 <script src="src/tiin-currency.js?v=4"></script>
   <script src="src/tiin-multicurrency.js?v=4"></script>
 <script src="src/tiin-auth-handoff.js?v=1"></script>
@@ -2277,7 +2282,7 @@ init();
 <script id="tiinLimitsScript" src="src/tiin-limits.js?v=6"></script>
 <script src="src/tiin-command-deck.js?v=34"></script>
 <script src="src/tiin-deals.js?v=18"></script>
-<script src="src/tiin-settings.js?v=27"></script>
+<script src="src/tiin-settings.js?v=28"></script>
 <script src="src/tiin-reports.js?v=10"></script>
 <script src="src/tiin-categories.js?v=10"></script>
 <link rel="stylesheet" href="styles/tiin-categories.css?v=9">

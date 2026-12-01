@@ -66,3 +66,15 @@ test('editing an expense waits for persistence and refreshes the factual balance
   assert.match(dashboard, /tx\.type === 'income' \? amount : -amount/,
     'expenses must reduce the factual carried balance');
 });
+
+test('manual income appears in the income KPI and opens the income day history', () => {
+  const app = read('index.html');
+  const currency = read('src/tiin-multicurrency.js');
+
+  assert.match(app, /tx\.type === 'income' && !\(tx\.dealNetIncome === true && tx\.category === 'other_inc'\)/,
+    'ordinary factual income and paid deal margin must appear in Received');
+  assert.match(app, /window\.tiinPeriodHistoryType = type === 'income' \? 'income' : 'expense'/,
+    'saving a base-currency transaction must reveal the matching daily history');
+  assert.match(currency, /window\.tiinPeriodHistoryType = type === 'income' \? 'income' : 'expense'/,
+    'saving a foreign-currency transaction must reveal the matching daily history');
+});
