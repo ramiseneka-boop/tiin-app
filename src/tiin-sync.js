@@ -15,7 +15,7 @@
     'tiin_preferences_v1', 'tiin_onboarding_v1', 'tiin_payment_schedules_v2', 'tiin_hidden_categories_v1'
   ]);
   const DATA_KEY_RE = /^(txns_\d{4}_\d{1,2}|payment_status_\d{4}_\d{1,2}|tiin_balance_anchor_v2_(all|personal|business))$/;
-  const state = { client: null, clientPromise: null, user: null, timer: null, syncing: false, applyingCloud: false, pollingAuth: false };
+  const state = { client: null, clientPromise: null, user: null, status: 'local', timer: null, syncing: false, applyingCloud: false, pollingAuth: false };
   const authIntroKey = 'tiin_auth_intro_seen_v1';
 
   function isDataKey(key) { return DATA_KEYS.has(key) || DATA_KEY_RE.test(key); }
@@ -26,6 +26,7 @@
   function text(ru, kk, en) { return locale() === 'kk' ? (kk || ru) : locale() === 'en' ? (en || english[ru] || ru) : ru; }
   function escapeHtml(value) { return String(value).replace(/[&<>"']/g, char => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[char])); }
   function setStatus(label, kind) {
+    state.status = kind || '';
     document.querySelectorAll('.sync-status').forEach(el => {
       el.textContent = label;
       el.dataset.sync = kind || '';
@@ -33,6 +34,7 @@
       el.style.cursor = 'pointer';
       el.onclick = openAccount;
     });
+    if (document.getElementById('tab-settings')?.classList?.contains('active')) window.renderSettings?.();
   }
 
   function refreshAccountButton() {
@@ -292,13 +294,30 @@
       .select('document_key,payload,updated_at')
       .eq('user_id', state.user.id).order('updated_at', { ascending: true });
     if (error) throw error;
+    // Older builds and native browser writes may bypass our storage listener.
+    // Never treat a missing queue entry as proof that local data is unchanged.
+    const changedLocally = (data || []).some(doc => {
+      if (!isDataKey(doc.document_key) || typeof doc.payload?.value !== 'string') return false;
+      const local = localStorage.getItem(doc.document_key);
+      return local !== null && local !== doc.payload.value && !queue().some(item => item.key === doc.document_key);
+    });
+    if (changedLocally && hasExistingFinanceData() && !createRecoveryBackup('before_cloud_download')) {
+      throw new Error('Не удалось сохранить локальную копию перед загрузкой облака');
+    }
     (data || []).forEach(doc => {
       if (!isDataKey(doc.document_key) || typeof doc.payload?.value !== 'string') return;
       if (queue().some(item => item.key === doc.document_key)) return;
+      const local = localStorage.getItem(doc.document_key);
+      const previous = baseline()[doc.document_key];
+      if (local !== null && local !== doc.payload.value && (previous === undefined || local !== previous)) {
+        queueDocument(doc.document_key);
+        return;
+      }
       setBaseline(doc.document_key, doc.payload.value);
       state.applyingCloud = true;
       try { localStorage.setItem(doc.document_key, doc.payload.value); } finally { state.applyingCloud = false; }
     });
+    if (!queue().length) localStorage.setItem('tiin_last_sync', new Date().toLocaleString());
     return data || [];
   }
 
@@ -338,10 +357,18 @@
     if (!email || !/^\S+@\S+\.\S+$/.test(email)) { alert(text('Введите корректный email', 'Дұрыс email енгізіңіз')); return; }
     try {
       const client = await getClient();
-      const redirectTo = await window.TIINAuthHandoff.prepare();
+      let redirectTo;
+      try { redirectTo = await window.TIINAuthHandoff.prepare(); }
+      catch (relayError) {
+        // Same-browser email sign-in on desktop can proceed without the relay.
+        // The installed iOS PWA must keep the handoff to preserve its verifier.
+        const standalone = Boolean(window.navigator.standalone || window.matchMedia?.('(display-mode: standalone)').matches);
+        if (standalone) throw relayError;
+        redirectTo = window.location.origin + window.location.pathname;
+      }
       const { error } = await client.auth.signInWithOtp({
         email,
-        options: { emailRedirectTo: redirectTo }
+        options: { emailRedirectTo: redirectTo, shouldCreateUser: false }
       });
       if (error) throw error;
       renderLogin(text('Ссылка отправлена. Откройте последнее письмо, затем вернитесь в TIIN. Вход завершится здесь автоматически.', 'Сілтеме жіберілді. Соңғы хатты ашып, TIIN-ге оралыңыз. Кіру осы жерде автоматты аяқталады.'));
@@ -377,6 +404,15 @@
       const { data: verified, error: verifyError } = await client.from('sync_documents').select('document_key,payload').eq('user_id', state.user.id);
       if (verifyError) throw verifyError;
       if (!mergedDocs.every(doc => verified.some(saved => saved.document_key === doc.key && saved.payload.value === baseline()[doc.key]))) throw new Error('Не удалось проверить серверную копию');
+      // Only after server readback, apply the merged result to unchanged local
+      // documents. Edits made during the upload remain local and queued.
+      mergedDocs.forEach(doc => {
+        const original = docs.find(item => item.key === doc.key);
+        if (original && localStorage.getItem(doc.key) === original.value) {
+          state.applyingCloud = true;
+          try { localStorage.setItem(doc.key, baseline()[doc.key]); } finally { state.applyingCloud = false; }
+        }
+      });
       markMigrated();
       saveQueue(queue().filter(item => !docs.some(sent => sent.key === item.key && sent.value === item.value)));
       await pullCloudDocuments();
@@ -413,7 +449,8 @@
       }
       modal(`<div class="tiin-auth"><div class="tiin-auth-kicker">TIIN Cloud</div><h3>${text('Синхронизация включена', 'Синхрондау қосулы')}</h3><p>${escapeHtml(user.email || '')}</p><button class="btn btn-gold" style="width:100%;margin-top:14px" onclick="TIINCloud.syncNow()">${text('Синхронизировать сейчас', 'Қазір синхрондау')}</button><button class="tx-action-cancel" onclick="TIINCloud.signOut()">${text('Выйти из аккаунта', 'Аккаунттан шығу')}</button><button class="tx-action-cancel" onclick="closeModal()">${text('Закрыть', 'Жабу')}</button></div>`);
     } catch (error) {
-      modal('<div class="tiin-auth"><h3>' + text('Аккаунт сохранён', 'Аккаунт сақталды') + '</h3><p>' + text('Облако временно недоступно. Данные остаются на устройстве.', 'Бұлт уақытша қолжетімсіз. Деректер құрылғыда қалады.') + '</p><button class="tx-action-cancel" onclick="closeModal()">' + text('Закрыть', 'Жабу') + '</button></div>');
+      setStatus(text('Нет связи с облаком. Данные сохранены локально.', 'Бұлтқа байланыс жоқ. Деректер жергілікті сақталды.'), 'offline');
+      modal('<div class="tiin-auth"><h3>' + (state.user ? text('Вход сохранён на устройстве', 'Кіру құрылғыда сақталды') : text('Облако временно недоступно', 'Бұлт уақытша қолжетімсіз')) + '</h3><p>' + text('Облако временно недоступно. Данные остаются на устройстве.', 'Бұлт уақытша қолжетімсіз. Деректер құрылғыда қалады.') + '</p><p class="tiin-auth-note">' + escapeHtml(error.message || '') + '</p><button class="tx-action-cancel" onclick="closeModal()">' + text('Закрыть', 'Жабу') + '</button></div>');
     }
   }
   async function syncNow() {
@@ -427,7 +464,6 @@
         return;
       }
       await ensureProfile();
-      if (!migrationConfirmed() && !meaningfulDocuments(localDocs).length) saveQueue([]);
       if (migrationConfirmed()) {
         await flush();
         if (queue().length || state.syncing) return;
@@ -441,7 +477,7 @@
         return;
       }
       markMigrated();
-      setStatus(text('Синхронизировано', 'Синхрондалды'), 'ok');
+      setStatus(queue().length ? text('Есть несинхронизированные изменения', 'Синхрондалмаған өзгерістер бар') : text('Синхронизировано', 'Синхрондалды'), queue().length ? 'pending' : 'ok');
       close();
       if (typeof window.render === 'function') window.render();
     } catch (error) { alert(error.message); }
@@ -458,7 +494,7 @@
     const user = await getPersistedUser(client);
     state.user = user;
     refreshAccountButton();
-    if (!user) return;
+    if (!user) { setStatus(text('Данные на устройстве', 'Құрылғыдағы деректер'), 'local'); return; }
     if (migrationConfirmed()) {
       await flush();
       if (!state.syncing && !queue().length && navigator.onLine) {
@@ -550,6 +586,11 @@
     catch (_) { setStatus(text('Нет связи с облаком. Данные сохранены локально.', 'Бұлтқа байланыс жоқ. Деректер жергілікті сақталды.'), 'offline'); }
     finally { resumeBusy = false; }
   }
-  window.TIINCloud = { open: openAccount, openEmailLogin: renderLogin, signInWithGoogle, sendMagicLink, confirmMigration, syncNow, signOut, continueWithoutAccount, restoreBackup: restoreRecoveryBackup };
+  window.TIINCloud = {
+    open: openAccount, openEmailLogin: renderLogin, signInWithGoogle, sendMagicLink, confirmMigration, syncNow, signOut,
+    continueWithoutAccount, restoreBackup: restoreRecoveryBackup,
+    getState: () => ({ user: state.user ? { email: state.user.email } : null, status: state.status, lastSync: localStorage.getItem('tiin_last_sync') }),
+    syncOrLogin: () => state.user ? syncNow() : openAccount()
+  };
   document.addEventListener('DOMContentLoaded', boot);
 })();

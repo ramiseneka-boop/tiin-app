@@ -93,8 +93,18 @@ test('same browser callback exchanges directly',async()=>{
   const ctx=context();ctx.fetch=async()=>({ok:true,json:async()=>({expiresAt:new Date(Date.now()+600000).toISOString()})});
   vm.runInContext(source('tiin-auth-handoff.js'),ctx);
   const redirect=await ctx.TIINAuthHandoff.prepare();ctx.location.search=new URL(redirect).search+'&code=direct-code';
-  const result=await ctx.TIINAuthHandoff.handleCallback(async()=>({auth:{exchangeCodeForSession:async()=>({error:null})}}));
+  const result=await ctx.TIINAuthHandoff.handleCallback(async()=>({auth:{exchangeCodeForSession:async()=>({data:{session:{user:{id:'u'}}},error:null})}}));
   assert.equal(result.external,false);assert.equal(ctx.TIINAuthHandoff.pending(),null);
+});
+test('desktop email callback without relay ID exchanges only with the initiating browser verifier',async()=>{
+  const ctx=context();ctx.location.search='?code=desktop-email-code';ctx.localStorage.setItem('verifier','this-browser');
+  vm.runInContext(source('tiin-auth-handoff.js'),ctx);
+  let exchanged=false;
+  const result=await ctx.TIINAuthHandoff.handleCallback(async()=>({auth:{async exchangeCodeForSession(code){
+    assert.equal(code,'desktop-email-code');assert.equal(ctx.localStorage.getItem('verifier'),'this-browser');exchanged=true;
+    return {data:{session:{user:{id:'u'}}},error:null};
+  }}}));
+  assert.equal(result.external,false);assert.equal(exchanged,true);
 });
 test('offline relay errors retain pending login',async()=>{
   const ctx=context();ctx.fetch=async()=>({ok:true,json:async()=>({expiresAt:new Date(Date.now()+600000).toISOString()})});vm.runInContext(source('tiin-auth-handoff.js'),ctx);
@@ -113,6 +123,40 @@ test('expired challenge is cleared without touching finance data',async()=>{
 test('auth uses persisted localStorage PKCE session',async()=>{
   const {ctx}=syncContext();await ctx.__test.getClient();assert.equal(ctx.options.auth.persistSession,true);assert.equal(ctx.options.auth.autoRefreshToken,true);assert.equal(ctx.options.auth.flowType,'pkce');assert.equal(ctx.options.auth.storage,ctx.localStorage);
 });
+test('email login never creates an account and works in desktop browser if the relay is down',async()=>{
+  const {ctx,client}=syncContext();ctx.document.getElementById=(()=>{const previous=ctx.document.getElementById;return id=>id==='tiinAuthEmail'?{value:'existing@example.invalid'}:previous(id);})();
+  ctx.TIINAuthHandoff.prepare=async()=>{throw new Error('relay offline');};
+  client.auth.signInWithOtp=async args=>{ctx.emailRequest=args;return {error:null};};
+  await ctx.TIINCloud.sendMagicLink();
+  assert.equal(ctx.emailRequest.email,'existing@example.invalid');
+  assert.equal(ctx.emailRequest.options.shouldCreateUser,false);
+  assert.equal(ctx.emailRequest.options.emailRedirectTo,'https://tiin-app.vercel.app/');
+  assert.match(ctx.document.getElementById('modal').innerHTML,/Ссылка отправлена/);
+});
+test('installed PWA does not send an email link without its handoff',async()=>{
+  const {ctx,client}=syncContext();ctx.navigator.standalone=true;
+  ctx.document.getElementById=(()=>{const previous=ctx.document.getElementById;return id=>id==='tiinAuthEmail'?{value:'existing@example.invalid'}:previous(id);})();
+  ctx.TIINAuthHandoff.prepare=async()=>{throw new Error('relay offline');};
+  client.auth.signInWithOtp=async()=>{throw new Error('must not send unusable email link');};
+  await ctx.TIINCloud.sendMagicLink();
+  assert.match(ctx.document.getElementById('modal').innerHTML,/relay offline/);
+});
+test('settings reflect current cloud session and the sync button calls the live action',()=>{
+  const body=fs.readFileSync(path.join(__dirname,'..','src','tiin-settings.js'),'utf8');
+  const start=body.indexOf('  function settings() {'),end=body.indexOf('  window.renderSettings=settings;',start);
+  assert.ok(start>0 && end>start);
+  const host={innerHTML:''};
+  const scope={
+    window:{TIINCloud:{getState:()=>({user:{email:'existing@example.invalid'},status:'offline',lastSync:null})}},
+    document:{getElementById:()=>host},prefs:()=>({mode:'full',notifications:{}}),
+    tr:ru=>ru,escape:value=>String(value),FAQ:()=>'',translateTree:()=>{}
+  };
+  vm.runInNewContext(body.slice(start,end)+'\nsettings();',scope);
+  assert.match(host.innerHTML,/existing@example\.invalid/);
+  assert.match(host.innerHTML,/облако недоступно/);
+  assert.match(host.innerHTML,/TIINCloud\?\.syncOrLogin\?\.\(\)/);
+  assert.doesNotMatch(host.innerHTML,/forceSync/);
+});
 test('auth callback does not call Supabase under the auth lock',async()=>{const s=syncContext();await s.ctx.__test.boot();s.fire();});
 test('empty cloud never removes local financial records',async()=>{
   const {ctx,user}=syncContext();const value='[{"id":1,"amount":123,"type":"income"}]';ctx.localStorage.setItem('txns_2026_9',value);ctx.__test.state.user=user;
@@ -122,6 +166,34 @@ test('download does not queue itself or overwrite unsent edits',async()=>{
   const {ctx,user,remote}=syncContext();ctx.__test.state.user=user;ctx.__test.markMigrated();remote.set('txns_2026_9',{user_id:user.id,document_key:'txns_2026_9',payload:{value:'[{"id":1}]'},version:1});
   await ctx.__test.pullCloudDocuments();assert.equal(ctx.localStorage.getItem('tiin_sync_queue_v1'),null);
   ctx.localStorage.setItem('txns_2026_9','[{"id":1},{"id":2}]');ctx.__test.queueDocument('txns_2026_9');await ctx.__test.pullCloudDocuments();assert.equal(JSON.parse(ctx.localStorage.getItem('txns_2026_9')).length,2);
+});
+test('untracked local edits survive a cloud download and are backed up for reconciliation',async()=>{
+  const {ctx,user,remote}=syncContext();ctx.__test.state.user=user;ctx.__test.markMigrated();
+  remote.set('txns_2026_9',{user_id:user.id,document_key:'txns_2026_9',payload:{value:'[{"id":1,"amount":100}]'},version:2});
+  ctx.localStorage.setItem('txns_2026_9','[{"id":1,"amount":120}]');
+  await ctx.__test.pullCloudDocuments();
+  assert.equal(ctx.localStorage.getItem('txns_2026_9'),'[{"id":1,"amount":120}]');
+  assert.ok(ctx.localStorage.getItem('tiin_local_recovery_backup_v1'));
+  assert.equal(JSON.parse(ctx.localStorage.getItem('tiin_sync_queue_v1'))[0].key,'txns_2026_9');
+  assert.equal(remote.get('txns_2026_9').payload.value,'[{"id":1,"amount":100}]');
+});
+test('manual sync stays pending when it finds a local edit outside the queue',async()=>{
+  const {ctx,user,remote}=syncContext();ctx.__test.state.user=user;ctx.__test.markMigrated();
+  ctx.localStorage.setItem('txns_2026_9','[{"id":1,"amount":120}]');
+  remote.set('txns_2026_9',{user_id:user.id,document_key:'txns_2026_9',payload:{value:'[{"id":1,"amount":100}]'},version:2});
+  await ctx.TIINCloud.syncNow();
+  assert.equal(ctx.TIINCloud.getState().status,'pending');
+  assert.equal(ctx.localStorage.getItem('tiin_last_sync'),null);
+  assert.equal(ctx.localStorage.getItem('txns_2026_9'),'[{"id":1,"amount":120}]');
+});
+test('cloud download aborts before changing finance data if recovery backup fails',async()=>{
+  const {ctx,user,remote}=syncContext();ctx.__test.state.user=user;
+  ctx.localStorage.setItem('txns_2026_9','[{"id":1,"amount":120}]');
+  remote.set('txns_2026_9',{user_id:user.id,document_key:'txns_2026_9',payload:{value:'[{"id":1,"amount":100}]'},version:2});
+  const original=ctx.localStorage.setItem.bind(ctx.localStorage);
+  ctx.localStorage.setItem=(key,value)=>{if(key==='tiin_local_recovery_backup_v1')throw new Error('quota');original(key,value);};
+  await assert.rejects(ctx.__test.pullCloudDocuments(),/локальную копию/);
+  assert.equal(ctx.localStorage.getItem('txns_2026_9'),'[{"id":1,"amount":120}]');
 });
 test('two-device additions, edits and deletes merge using a baseline',()=>{
   const {ctx}=syncContext();const merge=(local,remote,old)=>JSON.parse(ctx.__test.mergeWithBaseline(JSON.stringify(local),JSON.stringify(remote),JSON.stringify(old)));

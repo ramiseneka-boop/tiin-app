@@ -54,3 +54,35 @@ Physical iPhone acceptance (requires user Google approval):
    a test entry and verify it on the other device (remove it afterward).
 
 Do not claim physical iOS or real-user Google-login verification from Node tests.
+
+## Email and Mac sync review (not released)
+
+- Supabase project `tiin` (`jtxewfrdlaygwsxhxtwg`) was reported `INACTIVE` by the
+  project API on 18 December 2026. No code change can make its Auth and database
+  endpoints respond while the existing project remains inactive. No project
+  restoration, schema change, user creation or production deployment was made.
+- The Mac settings screen now reads the current Auth session instead of the
+  retired `tiin_user` key. Its sync button invokes the actual sync flow; it no
+  longer claims a sync started when nothing happened.
+- Email link requests set `shouldCreateUser: false` to avoid creating a new
+  account. If the relay is unavailable, a desktop browser can use a direct PKCE
+  callback in the same browser. The installed iOS PWA still requires the relay.
+- Cloud downloads detect local edits even if an older write bypassed the queue,
+  require a recovery snapshot before changing existing finance data, and leave
+  untracked local edits queued for reconciliation. First migration applies a
+  merged document locally only after its cloud copy is verified.
+
+Safe release order: export and retain a backup from the phone first; do not
+sign out, delete or reinstall the phone app. Restore the **existing** Supabase
+project separately after review. Check Auth/email redirect configuration,
+`profiles`/`sync_documents` access and the existing user's identity without
+creating a new account. Review and test this branch in an isolated preview
+without moving phone data. After the user approves production deployment,
+confirm the phone's local record count and balance, sign in with the same
+existing identity, explicitly migrate the phone copy, verify server readback,
+then sign in on Mac and compare record count, history and balance. If any
+count differs, stop and keep both local copies; do not sign out or reinstall.
+
+Live Auth and two-device tests are blocked while the project is inactive. The
+`tests/live-auth-relay.cjs` check was intentionally not run because it writes
+a temporary challenge to the existing project's relay.
