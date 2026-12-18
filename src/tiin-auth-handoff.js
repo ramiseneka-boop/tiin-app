@@ -51,6 +51,16 @@
     if (!returned.code) throw new Error('Google не вернул подтверждение входа. Начните вход ещё раз в TIIN.');
     const pending = read();
     const standalone = Boolean(root.navigator.standalone || root.matchMedia?.('(display-mode: standalone)').matches);
+    // Desktop email can use a direct redirect if the relay is unavailable.
+    // Never consume a code carrying a handoff ID without its matching device secret.
+    if (!returned.id && !standalone) {
+      const client = await getClient();
+      const { data, error } = await client.auth.exchangeCodeForSession(returned.code);
+      if (error) throw error;
+      if (!data?.session) throw new Error('Вход не завершён');
+      cleanUrl();
+      return { handled: true, external: false };
+    }
     if (pending && pending.id === returned.id && (!pending.standalone || standalone)) {
       const client = await getClient();
       const { error } = await client.auth.exchangeCodeForSession(returned.code);
