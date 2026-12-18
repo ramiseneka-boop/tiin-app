@@ -243,8 +243,16 @@
       for (let attempt = 0; attempt < 4 && !committed; attempt += 1) {
         const { data: remote, error: readError } = await client.from('sync_documents').select('payload,version').eq('user_id', state.user.id).eq('document_key', doc.key).maybeSingle();
         if (readError) throw readError;
-        const value = remote ? mergeWithBaseline(doc.value, remote.payload.value, baseline()[doc.key]) : doc.value;
-        const row = { user_id: state.user.id, document_key: doc.key, payload: { value }, version: (remote?.version || 0) + 1, updated_at: new Date().toISOString() };
+        // A missing row is not a deletion. Only an explicit, queued removal may
+        // create a tombstone, and it cannot erase a newer remote edit.
+        const previous = baseline()[doc.key];
+        if (doc.value === null && remote && !remote.payload?.deleted && (previous === undefined || previous !== remote.payload?.value)) {
+          throw new Error('Удаление конфликтует с облачными изменениями. Данные сохранены для проверки.');
+        }
+        const value = doc.value === null ? null : remote
+          ? mergeWithBaseline(doc.value, remote.payload?.deleted ? null : remote.payload.value, previous)
+          : doc.value;
+        const row = { user_id: state.user.id, document_key: doc.key, payload: value === null ? { value: null, deleted: true } : { value }, version: (remote?.version || 0) + 1, updated_at: new Date().toISOString() };
         const write = remote
           ? client.from('sync_documents').update(row).eq('user_id', state.user.id).eq('document_key', doc.key).eq('version', remote.version).select('document_key')
           : client.from('sync_documents').insert(row).select('document_key');
@@ -256,7 +264,10 @@
           // A user can add another entry while the request is in flight.
           if (localStorage.getItem(doc.key) === doc.value) {
             state.applyingCloud = true;
-            try { localStorage.setItem(doc.key, value); } finally { state.applyingCloud = false; }
+            try {
+              if (value === null) localStorage.removeItem(doc.key);
+              else localStorage.setItem(doc.key, value);
+            } finally { state.applyingCloud = false; }
           }
         }
       }
@@ -294,21 +305,36 @@
       .select('document_key,payload,updated_at')
       .eq('user_id', state.user.id).order('updated_at', { ascending: true });
     if (error) throw error;
+    const remoteKeys = new Set((data || []).filter(doc => isDataKey(doc.document_key)).map(doc => doc.document_key));
+    // An absent row can be a stale restore, not permission to drop a local month.
+    const missingRemotely = collectLocalDocuments().filter(doc => !remoteKeys.has(doc.key) && !queue().some(item => item.key === doc.key));
     // Older builds and native browser writes may bypass our storage listener.
-    // Never treat a missing queue entry as proof that local data is unchanged.
     const changedLocally = (data || []).some(doc => {
-      if (!isDataKey(doc.document_key) || typeof doc.payload?.value !== 'string') return false;
+      if (!isDataKey(doc.document_key)) return false;
       const local = localStorage.getItem(doc.document_key);
+      if (doc.payload?.deleted) return local !== null;
+      if (typeof doc.payload?.value !== 'string') return false;
       return local !== null && local !== doc.payload.value && !queue().some(item => item.key === doc.document_key);
     });
-    if (changedLocally && hasExistingFinanceData() && !createRecoveryBackup('before_cloud_download')) {
+    if ((changedLocally || missingRemotely.length) && hasExistingFinanceData() && !createRecoveryBackup('before_cloud_download')) {
       throw new Error('Не удалось сохранить локальную копию перед загрузкой облака');
     }
     (data || []).forEach(doc => {
-      if (!isDataKey(doc.document_key) || typeof doc.payload?.value !== 'string') return;
+      if (!isDataKey(doc.document_key)) return;
       if (queue().some(item => item.key === doc.document_key)) return;
       const local = localStorage.getItem(doc.document_key);
       const previous = baseline()[doc.document_key];
+      if (doc.payload?.deleted) {
+        if (local !== null && (previous === undefined || local !== previous)) {
+          queueDocument(doc.document_key);
+          return;
+        }
+        setBaseline(doc.document_key, null);
+        state.applyingCloud = true;
+        try { localStorage.removeItem(doc.document_key); } finally { state.applyingCloud = false; }
+        return;
+      }
+      if (typeof doc.payload?.value !== 'string') return;
       if (local !== null && local !== doc.payload.value && (previous === undefined || local !== previous)) {
         queueDocument(doc.document_key);
         return;
@@ -316,6 +342,9 @@
       setBaseline(doc.document_key, doc.payload.value);
       state.applyingCloud = true;
       try { localStorage.setItem(doc.document_key, doc.payload.value); } finally { state.applyingCloud = false; }
+    });
+    missingRemotely.forEach(doc => {
+      if (localStorage.getItem(doc.key) !== null && !queue().some(item => item.key === doc.key)) queueDocument(doc.key);
     });
     if (!queue().length) localStorage.setItem('tiin_last_sync', new Date().toLocaleString());
     return data || [];
@@ -472,7 +501,7 @@
       createRecoveryBackup('before_cloud_download');
       const remote = await pullCloudDocuments();
       if (!remote.length) {
-        setStatus(text('В аккаунте пока нет данных', 'Аккаунтта әзірге деректер жоқ'), 'local');
+        setStatus(queue().length ? text('Есть несинхронизированные изменения', 'Синхрондалмаған өзгерістер бар') : text('В аккаунте пока нет данных', 'Аккаунтта әзірге деректер жоқ'), queue().length ? 'pending' : 'local');
         close();
         return;
       }
@@ -541,9 +570,15 @@
     // Snapshot existing financial data before the authentication state can trigger any cloud action.
     createRecoveryBackup('app_start');
     const nativeSetItem = Storage.prototype.setItem;
+    const nativeRemoveItem = Storage.prototype.removeItem;
     Storage.prototype.setItem = function (key, value) {
       nativeSetItem.call(this, key, value);
       if (this === localStorage && isDataKey(key) && key !== CONFIG.cacheKey) queueDocument(key);
+    };
+    Storage.prototype.removeItem = function (key) {
+      const existed = this === localStorage && isDataKey(key) && this.getItem(key) !== null;
+      nativeRemoveItem.call(this, key);
+      if (existed && !state.applyingCloud) queueDocument(key);
     };
     window.addEventListener('online', () => { pollAuth(); syncNowQuietly(); });
     try {

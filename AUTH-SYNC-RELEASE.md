@@ -71,6 +71,12 @@ Do not claim physical iOS or real-user Google-login verification from Node tests
   require a recovery snapshot before changing existing finance data, and leave
   untracked local edits queued for reconciliation. First migration applies a
   merged document locally only after its cloud copy is verified.
+- After an already-confirmed migration, a local document missing from a restored
+  cloud snapshot is backed up and queued for upload. Missing cloud rows never
+  mean delete. An explicit local removal instead queues a versioned tombstone;
+  a remote tombstone only removes an unchanged local document after a snapshot.
+  If the remote document changed since the deleting device's baseline, deletion
+  stays pending for review. Edits made during upload remain queued.
 
 Safe release order: export and retain a backup from the phone first; do not
 sign out, delete or reinstall the phone app. Restore the **existing** Supabase
@@ -86,3 +92,8 @@ count differs, stop and keep both local copies; do not sign out or reinstall.
 Live Auth and two-device tests are blocked while the project is inactive. The
 `tests/live-auth-relay.cjs` check was intentionally not run because it writes
 a temporary challenge to the existing project's relay.
+
+The external phone export remains essential: the in-app recovery snapshot is a
+single rolling local copy. Before a live rollout, check the production-served
+client version, the restored cloud document inventory (including months that
+exist only on the phone), and the same existing user ID on both devices.
